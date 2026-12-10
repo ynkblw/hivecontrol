@@ -28,9 +28,9 @@
 
 ---
 
-## Installation in einer Zeile
+## Installation
 
-Voraussetzung ist nur [Docker](https://docs.docker.com/get-docker/), auf Windows und macOS also
+Voraussetzung ist [Docker](https://docs.docker.com/get-docker/), auf Windows und macOS also
 Docker Desktop. Das Image gibt es für **amd64** (Intel/AMD) und **arm64** (Apple Silicon, Raspberry Pi 4/5).
 
 **🐧 Linux**: volle Funktion inklusive automatischer Erkennung im LAN:
@@ -39,7 +39,7 @@ Docker Desktop. Das Image gibt es für **amd64** (Intel/AMD) und **arm64** (Appl
 docker run -d --name hivecontrol --restart unless-stopped --network host --cap-add NET_RAW -v hivecontrol-data:/data ghcr.io/ynkblw/hivecontrol:latest
 ```
 
-**🍎 macOS** und **🪟 Windows** (Docker Desktop; dieselbe Zeile funktioniert im Terminal, in PowerShell und in der Eingabeaufforderung):
+**macOS** und **Windows** (Docker Desktop; dieselbe Zeile funktioniert im Terminal, in PowerShell und in der Eingabeaufforderung):
 
 ```bash
 docker run -d --name hivecontrol --restart unless-stopped -p 8080:8080 -v hivecontrol-data:/data ghcr.io/ynkblw/hivecontrol:latest
