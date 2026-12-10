@@ -1,0 +1,25 @@
+# HiveControl – `docker compose up -d`
+# Pulls ghcr.io/ynkblw/hivecontrol:latest, or builds from source if the image is not available.
+services:
+  hivecontrol:
+    image: ghcr.io/ynkblw/hivecontrol:latest
+    build: .
+    container_name: hivecontrol
+    restart: unless-stopped
+
+    # --- Linux: host network = automatic discovery of the APs (AMRP broadcasts + ARP)
+    network_mode: host
+    cap_add:
+      - NET_RAW
+
+    # --- Windows / macOS (Docker Desktop): delete the four lines above and use this instead.
+    # The setup wizard then asks for the IP range of your APs (or set HC_SCAN_NETWORKS below).
+    # ports:
+    #   - "8080:8080"
+
+    environment:
+      HC_PORT: "8080"
+      # TZ: Europe/Berlin
+      # HC_SCAN_NETWORKS: "192.168.1.0/24"
+    volumes:
+      - ./data:/data

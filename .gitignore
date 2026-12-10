@@ -1,0 +1,15 @@
+# runtime data: contains AP passwords and the session key – never commit
+data/
+
+# python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+
+# frontend libraries are fetched during the Docker build
+web/vendor/
+
+# misc
+.env
+.DS_Store

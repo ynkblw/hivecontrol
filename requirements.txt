@@ -1,0 +1,6 @@
+fastapi==0.115.*
+uvicorn[standard]==0.32.*
+asyncssh==2.21.*
+pyyaml==6.0.*
+psutil==6.1.*
+pydantic==2.10.*
