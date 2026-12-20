@@ -114,7 +114,7 @@ class RadioOverride(BaseModel):
 
 
 class PortConfig(BaseModel):
-    mode: Literal["uplink", "access", "trunk", "disabled"] = "uplink"
+    mode: Literal["uplink", "access", "trunk", "disabled"] = "access"
     vlan: Optional[int] = None            # access VLAN or trunk native VLAN
     allowed_vlans: str = "all"            # trunk: "all" or "10,20-30"
 
@@ -297,10 +297,40 @@ class AdminUser(BaseModel):
     password_hash: str
 
 
+STATE_VERSION = 2
+
+
+def migrate_eth1_default(defaults) -> bool:
+    """Version 1 → 2: the system-wide ETH1 default is Access instead of Uplink.
+
+    Works on the raw dict (state.json / YAML export) before validation. Only the
+    system default is touched; an explicit per-device override stays as it is.
+    Returns True if something was changed.
+    """
+    if not isinstance(defaults, dict):
+        return False
+    eth1 = defaults.get("eth1")
+    if not isinstance(eth1, dict) or eth1.get("mode", "uplink") == "uplink":
+        defaults["eth1"] = {**(eth1 if isinstance(eth1, dict) else {}), "mode": "access"}
+        return True
+    return False
+
+
 class State(BaseModel):
-    version: int = 1
+    version: int = STATE_VERSION
     admin: Optional[AdminUser] = None
     settings: Settings = Field(default_factory=Settings)
     sites: list[Site] = Field(default_factory=list)
     devices: list[Device] = Field(default_factory=list)
     current_site: Optional[str] = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _migrate(cls, data):
+        if isinstance(data, dict) and int(data.get("version") or 1) < 2:
+            for site in data.get("sites") or []:
+                if isinstance(site, dict):
+                    site.setdefault("defaults", {})
+                    migrate_eth1_default(site["defaults"])
+            data["version"] = 2
+        return data

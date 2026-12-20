@@ -118,7 +118,7 @@ export const SystemsView = {
       <div class="setting"><div class="s-text"><div class="s-title">Status-LEDs (Standard)</div><div class="s-desc">Eco: LEDs blinken nach 24 h nur noch kurz.</div></div>
         <div class="s-ctrl"><seg v-model="form.led" :options="[{value:'on',label:'Ein'},{value:'eco',label:'Eco'},{value:'off',label:'Aus'}]"/></div></div>
       <div class="setting"><div class="s-text"><div class="s-title">ETH1-Port (Standard)</div><div class="s-desc">Pro Gerät unter Geräte → Ports überschreibbar.</div></div>
-        <div class="s-ctrl"><seg v-model="form.eth1.mode" :options="[{value:'uplink',label:'Uplink'},{value:'access',label:'Access'},{value:'trunk',label:'Trunk'},{value:'disabled',label:'Aus'}]"/></div></div>
+        <div class="s-ctrl"><seg v-model="form.eth1.mode" :options="[{value:'access',label:'Access'},{value:'uplink',label:'Uplink'},{value:'trunk',label:'Trunk'},{value:'disabled',label:'Aus'}]"/></div></div>
       <div class="setting" v-if="form.eth1.mode === 'access' || form.eth1.mode === 'trunk'"><div class="s-text"><div class="s-title">{{ form.eth1.mode === 'access' ? 'Access-VLAN' : 'Natives VLAN / erlaubte VLANs' }}</div></div>
         <div class="s-ctrl"><input class="input" type="number" style="width:100px" v-model.number="form.eth1.vlan" placeholder="nativ">
           <input v-if="form.eth1.mode === 'trunk'" class="input mono" style="width:150px" v-model="form.eth1.allowed_vlans" placeholder="all"></div></div>

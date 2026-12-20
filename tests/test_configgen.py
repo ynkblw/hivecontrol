@@ -147,8 +147,26 @@ def test_overrides_and_reset():
     cmds = [s.command for s in plan.steps]
     assert "interface wifi1 radio power auto" in cmds
     assert "no interface wifi1 radio channel" in cmds
-    assert "no interface eth1 mode" in cmds
+    assert "interface eth1 mode bridge-access" in cmds   # back to the system default (Access)
     assert "no user-profile hc-vlan30" in cmds
+
+
+def test_eth1_default_is_access():
+    site = make_site()
+    assert site.defaults.eth1.mode == "access"
+    lines = generate(site, make_dev(site))
+    assert "interface eth1 mode bridge-access" in lines
+
+
+def test_eth1_uplink_override_resets_port():
+    site = make_site()
+    dev = make_dev(site)
+    running = [mask(d) for d in generate(site, dev)]
+    dev.overrides = DeviceOverrides(eth1=PortConfig(mode="uplink"))
+    desired = generate(site, dev)
+    assert not any(l.startswith("interface eth1 ") for l in desired)
+    cmds = [s.command for s in build_plan(desired, running, {}).steps]
+    assert "no interface eth1 mode" in cmds
 
 
 def test_hive_rename():

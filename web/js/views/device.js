@@ -372,7 +372,7 @@ export const DeviceDrawer = {
           <div style="padding:12px 20px 18px">
             <div v-if="form.eth1 === null" class="small muted">System-Standard: <b>{{ eth1Default }}</b> (änderbar unter Systeme → Einstellungen)</div>
             <template v-else>
-              <seg v-model="form.eth1.mode" block :options="[{value:'uplink',label:'Uplink'},{value:'access',label:'Access'},{value:'trunk',label:'Trunk'},{value:'disabled',label:'Aus'}]"/>
+              <seg v-model="form.eth1.mode" block :options="[{value:'access',label:'Access'},{value:'uplink',label:'Uplink'},{value:'trunk',label:'Trunk'},{value:'disabled',label:'Aus'}]"/>
               <div class="small muted mt-s">{{ {uplink:'Zweiter Backhaul-Port, z. B. zum Durchschleifen zu weiteren APs.', access:'Ein Endgerät (Drucker, PC, Kamera …) in genau einem VLAN.', trunk:'VLAN-fähiger Switch oder weiterer AP mit mehreren getaggten VLANs.', disabled:'Port ist abgeschaltet.'}[form.eth1.mode] }}</div>
               <div class="form-grid mt" v-if="form.eth1.mode === 'access' || form.eth1.mode === 'trunk'">
                 <div class="field"><label>{{ form.eth1.mode === 'access' ? 'VLAN' : 'Natives VLAN' }}</label><input class="input" type="number" min="1" max="4094" v-model.number="form.eth1.vlan" placeholder="leer = Management-VLAN"></div>

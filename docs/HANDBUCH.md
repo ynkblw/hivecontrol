@@ -26,7 +26,7 @@
 | **Funk** | Kanal, Sendeleistung (je Band), 5-GHz-Kanalbreite 20/40/80 MHz, Band Steering – systemweit und pro AP überschreibbar; die Kanalliste kommt vom AP (Ländercode) |
 | **Mesh & Hive** | Backhaul *LAN + WLAN-Mesh*, *Nur LAN* oder *WLAN-Mesh dediziert*, Mesh-Failover; Live-Topologie (Portal/Mesh-Point) mit Signal, SNR und Datenrate der Funkstrecken; Ereignis bei Uplink-Wechsel LAN ↔ Mesh |
 | **Clients** | Live-Liste (alle 3 s) mit Signal, SNR, Raten, Band/Kanal, Qualitätsverteilung, Client trennen |
-| **Gerätekonfiguration** | Status-LEDs (Ein / Eco / Aus), ETH1-Port (Uplink, Access-VLAN, Trunk, aus), SSH-/Admin-Passwort (pro System oder pro AP), Name → Hostname, eigene CLI-Befehle, Soll/Ist-Vergleich |
+| **Gerätekonfiguration** | Status-LEDs (Ein / Eco / Aus), ETH1-Port (Standard *Access* für Endgeräte wie Drucker; außerdem Uplink, Trunk, aus), SSH-/Admin-Passwort (pro System oder pro AP), Name → Hostname, eigene CLI-Befehle, Soll/Ist-Vergleich |
 | **Terminal** | Interaktive HiveOS-CLI direkt im Browser (xterm.js über WebSocket → SSH) |
 | **Systeme** | Mehrere Standorte; Export als YAML (mit oder ohne Passwörter) und Import – auch auf andere Hardware, mit Zuordnungsvorschlag per MAC |
 | **SSH-Verbindungen** | Persistente Sitzung je AP, Antwortzeiten, Fehler, Neuverbindungen, Hostkey-Prüfung (TOFU, Warnung bei Änderung) |

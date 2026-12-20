@@ -23,17 +23,27 @@ class Store:
     def _load(self) -> State:
         if self.path.exists():
             try:
-                return State.model_validate_json(self.path.read_text("utf-8"))
+                raw = json.loads(self.path.read_text("utf-8"))
+                old_version = raw.get("version") if isinstance(raw, dict) else None
+                state = State.model_validate(raw)
             except Exception as exc:  # keep a copy of a broken file
                 backup = self.path.with_suffix(".broken.json")
                 self.path.replace(backup)
                 log.error("state.json unreadable (%s) – moved to %s", exc, backup)
+            else:
+                if old_version != state.version:
+                    log.info("state.json migrated from version %s to %s", old_version, state.version)
+                    self._write(state)
+                return state
         return State()
 
     def save(self) -> None:
+        self._write(self.state)
+
+    def _write(self, state: State) -> None:
         with self._lock:
             tmp = self.path.with_suffix(".tmp")
-            data = self.state.model_dump(mode="json")
+            data = state.model_dump(mode="json")
             tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), "utf-8")
             os.chmod(tmp, 0o600)
             tmp.replace(self.path)

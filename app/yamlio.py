@@ -6,10 +6,10 @@ import datetime as dt
 import yaml
 
 from .models import (Device, DeviceDefaults, DeviceOverrides, HiveSettings, RadioSettings, Site,
-                     WifiNetwork, gen_password)
+                     WifiNetwork, gen_password, migrate_eth1_default)
 
 FORMAT = "hivecontrol/system"
-VERSION = 1
+VERSION = 2
 
 
 def _clean(d):
@@ -103,6 +103,10 @@ def import_site(text: str, name_override: str | None = None) -> ImportResult:
         raise ValueError("Keine HiveControl-Systemdatei (Schlüssel 'system' fehlt)")
     sysd = doc["system"] or {}
     warnings: list[str] = []
+    if int(doc.get("version") or 1) < 2:
+        sysd["defaults"] = dict(sysd.get("defaults") or {})
+        if migrate_eth1_default(sysd["defaults"]):
+            warnings.append("Ältere Exportdatei: ETH1-Standard des Systems auf Access umgestellt.")
 
     creds = sysd.get("device_credentials") or {}
     dev_pw = creds.get("password")
