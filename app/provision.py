@@ -40,6 +40,12 @@ def target_password(site: Site, device: Device) -> str:
     return device.overrides.device_password or site.device_password
 
 
+async def _save(session: HiveSession, emit: Emit | None) -> None:
+    out = await session.run("save config", timeout=90)
+    if out.strip():
+        await _emit(emit, "warn", f"save config: {out.strip()}")
+
+
 async def provision(site: Site, device: Device, settings: Settings, emit: Emit | None = None,
                     session: HiveSession | None = None) -> ApplyInfo:
     """Bring ``device`` in line with ``site``. Mutates ``device`` (credentials,
@@ -58,6 +64,8 @@ async def provision(site: Site, device: Device, settings: Settings, emit: Emit |
         pw_change = (device.password != want_pw) or (device.username != site.device_username)
 
         if plan.empty and not pw_change:
+            if device.config_dirty:     # e.g. the channels of the tuner: running, but lost with the next reboot
+                await _save(session, emit)
             await _emit(emit, "info", "Konfiguration ist aktuell – nichts zu tun")
             device.config_dirty = False
             device.last_apply = ApplyInfo(at=time.time(), ok=True, message="Konfiguration aktuell", commands=0)
@@ -111,9 +119,7 @@ async def provision(site: Site, device: Device, settings: Settings, emit: Emit |
             device.config_dirty = True
             return device.last_apply
 
-        save = await session.run("save config", timeout=90)
-        if save.strip():
-            await _emit(emit, "warn", f"save config: {save.strip()}")
+        await _save(session, emit)
         if rollback_armed:
             await session.run("clear config rollback")
 

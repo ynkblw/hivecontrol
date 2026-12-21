@@ -241,8 +241,8 @@ class DeviceRuntime:
                 self.ctl.store.save()
         elif st.get("uptime") is not None and self.last_poll:
             st["uptime"] = st["uptime"] + int(time.time() - self.last_poll)
-        if not self.channels:
-            for r in ("wifi0", "wifi1"):
+        for r in ("wifi0", "wifi1"):
+            if not self.channels.get(r):        # empty while the radio restarts: ask again next time
                 try:
                     self.channels[r] = P.parse_channel_list(await s.run(f"show interface {r} channel"))
                 except HiveError:

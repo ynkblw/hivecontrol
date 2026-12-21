@@ -186,6 +186,7 @@ class ChannelTuner:
         site = self.ctl.store.site(site_id)
         devs = self.devices(site)
         before = site.radio.model_dump()
+        self._set(site_id, "scan", step=0, steps=0)     # from here on a new adoption must not restart it
         try:
             best = await self._scan(site, devs)
             if not best:
@@ -219,11 +220,7 @@ class ChannelTuner:
     async def _scan(self, site: Site, devs: list[Device]) -> dict[str, int]:
         """Measure all candidates on all APs at once -> best channel per band."""
         plan: dict[str, list[int]] = {}
-        for r in self.radios(site):
-            lists = [self.ctl.runtimes[d.id].channels.get(r) or [] for d in devs]
-            plan[r] = candidates(r, [x for x in lists if x], getattr(site.radio, RADIOS[r]).width)
-        steps = max(map(len, plan.values()), default=0)
-        measured: dict[str, dict[int, dict[str, float]]] = {r: {} for r in plan}
+        measured: dict[str, dict[int, dict[str, float]]] = {r: {} for r in self.radios(site)}
         locks = [self.ctl.device_lock(d.id) for d in sorted(devs, key=lambda d: d.id)]
         for lock in locks:
             await lock.acquire()
@@ -236,6 +233,11 @@ class ChannelTuner:
             sessions = {d.id: s for d, s in zip(devs, opened) if not isinstance(s, BaseException)}
             if len(sessions) < len(devs):
                 raise HiveError("Nicht alle APs sind erreichbar")
+            for r in measured:
+                texts = await asyncio.gather(*(s.run(f"show interface {r} channel") for s in sessions.values()))
+                lists = [P.parse_channel_list(t) for t in texts]
+                plan[r] = candidates(r, [x for x in lists if x], getattr(site.radio, RADIOS[r]).width)
+            steps = max(map(len, plan.values()), default=0)
             for d in devs:                      # should the controller stop now, this stays visible
                 d.config_dirty = True
             self.ctl.store.save()
