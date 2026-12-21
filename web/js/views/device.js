@@ -1,4 +1,4 @@
-import { state, get, put, post, del, toast, toastError, watchJob, refreshDevices, refreshDiscovery, fmtUptime, fmtAgo, fmtRate, fmtDateTime, signalQuality, copyText, RADIO_BAND_LABEL } from '../core.js';
+import { state, get, put, post, del, toast, toastError, watchJob, refreshDevices, refreshDiscovery, fmtUptime, fmtAgo, fmtRate, fmtDateTime, signalQuality, openSheet, apByMac, RADIO_BAND_LABEL } from '../core.js';
 
 // ------------------------------------------------------------------ terminal
 export const TerminalPane = {
@@ -34,7 +34,7 @@ export const TerminalPane = {
           term.write(new Uint8Array(ev.data));
         }
       };
-      ws.onclose = () => { this.status = 'closed'; term.write('\r\n\x1b[90m[Verbindung getrennt – „Neu verbinden“ klicken]\x1b[0m\r\n'); };
+      ws.onclose = () => { this.status = 'closed'; term.write('\r\n\x1b[90m[Verbindung getrennt]\x1b[0m\r\n'); };
       term.onData(d => { if (ws.readyState === 1) ws.send(JSON.stringify({ t: 'i', d })); });
       this.ro = new ResizeObserver(() => {
         try { fit.fit(); if (ws.readyState === 1) ws.send(JSON.stringify({ t: 'r', c: term.cols, r: term.rows })); } catch (e) { /* ignore */ }
@@ -66,7 +66,7 @@ export const TerminalPane = {
         <button class="btn ghost sm icon" style="color:#a1a1a6" @click="toggleFull" title="Vollbild"><icon name="expand"/></button></div>
       <div class="term-body" ref="body"></div>
     </div>
-    <div class="tiny faint mt-s">Direkter Zugriff auf die HiveOS-CLI. Manuelle Änderungen an verwalteten Einstellungen werden bei der nächsten Provisionierung überschrieben – dauerhafte Zusatzbefehle unter „Einstellungen → Zusätzliche CLI-Befehle“ eintragen. Mit <span class="kbd">save config</span> speichern.</div>
+    <div class="tiny faint mt-s">Speichern mit <span class="kbd">save config</span>. HiveControl kann Änderungen überschreiben, Dauerhaftes gehört in <b>Einstellungen → Eigene CLI-Befehle</b>.</div>
   </div>`,
 };
 
@@ -93,8 +93,8 @@ export const DeviceDrawer = {
     channels() { return this.d?.channels || {}; },
     otherDevices() { return state.devices.filter(x => x.id !== this.id && x.mac); },
     tabs() {
-      const t = [{ value: 'overview', label: 'Übersicht' }, { value: 'radio', label: 'Funk & WLANs' }, { value: 'ports', label: 'Ports' }, { value: 'settings', label: 'Einstellungen' }];
-      if (this.hasHw) t.push({ value: 'terminal', label: 'Terminal' }, { value: 'config', label: 'Konfiguration' });
+      const t = [{ value: 'overview', label: 'Status' }, { value: 'radio', label: 'Funk' }, { value: 'ports', label: 'Ports' }, { value: 'settings', label: 'Einstellungen' }];
+      if (this.hasHw) t.push({ value: 'terminal', label: 'Terminal' }, { value: 'config', label: 'Config' });
       return t;
     },
     uplink() {
@@ -114,10 +114,10 @@ export const DeviceDrawer = {
     hist() { return (this.d?.history || []).map(h => h.clients); },
   },
   watch: { id() { this.reset(); this.load(); } },
-  mounted() { this.reset(); this.load(); this.timer = setInterval(() => this.load(true), 4000); this._k = e => { if (e.key === 'Escape' && !document.querySelector('.modal')) this.close(); }; document.addEventListener('keydown', this._k); },
-  unmounted() { clearInterval(this.timer); document.removeEventListener('keydown', this._k); },
+  mounted() { this._s = openSheet(() => this.close()); this.reset(); this.load(); this.timer = setInterval(() => this.load(true), 4000); this._k = e => { if (e.key === 'Escape' && !document.querySelector('.modal')) this.close(); }; document.addEventListener('keydown', this._k); },
+  unmounted() { clearInterval(this.timer); document.removeEventListener('keydown', this._k); this._s(); },
   methods: {
-    fmtUptime, fmtAgo, fmtRate, fmtDateTime, signalQuality, bandLabel: b => RADIO_BAND_LABEL[b] || '',
+    fmtUptime, fmtAgo, fmtRate, fmtDateTime, signalQuality, apName: mac => apByMac(mac)?.name || mac, bandLabel: b => RADIO_BAND_LABEL[b] || '',
     reset() { this.tab = state.drawerTab || 'overview'; state.drawerTab = null; this.d = null; this.form = null; this.cfg = null; this.creds = null; this.confirm = null; this.assign = null; },
     close() { state.drawerDevice = null; },
     async load(bg = false) {
@@ -164,7 +164,7 @@ export const DeviceDrawer = {
         const body = { overrides: ov };
         if (part === 'settings') body.name = f.name;
         await put(`/api/devices/${this.id}`, body);
-        toast('ok', 'Gespeichert', this.hasHw ? 'Die Konfiguration wird jetzt auf den Access Point übertragen.' : 'Wird angewendet, sobald Hardware zugeordnet ist.');
+        toast('ok', 'Gespeichert', this.hasHw ? 'Wird auf den AP übertragen.' : 'Wird mit der Hardware angewendet.');
         this.form = null; await this.load(); refreshDevices();
       } catch (e) { toastError(e, 'Speichern fehlgeschlagen'); } finally { this.saving = false; }
     },
@@ -173,10 +173,10 @@ export const DeviceDrawer = {
       try {
         if (kind === 'provision') { watchJob(await post(`/api/devices/${this.id}/provision`)); }
         if (kind === 'reconnect') { await post(`/api/devices/${this.id}/reconnect`); toast('ok', 'Verbindung wird neu aufgebaut'); }
-        if (kind === 'reboot') { await post(`/api/devices/${this.id}/reboot`); toast('ok', 'Neustart ausgelöst', 'Der Access Point ist in ca. 2–3 Minuten wieder erreichbar.'); }
+        if (kind === 'reboot') { await post(`/api/devices/${this.id}/reboot`); toast('ok', 'Startet neu', 'Dauert 2–3 Minuten.'); }
         if (kind === 'forget' || kind === 'reset') {
           await del(`/api/devices/${this.id}?reset=${kind === 'reset'}`);
-          toast('ok', kind === 'reset' ? 'Wird zurückgesetzt' : 'Gerät entfernt', kind === 'reset' ? 'Der AP startet mit Werkseinstellungen neu und erscheint danach wieder unter „Neu gefunden“.' : '');
+          toast('ok', kind === 'reset' ? 'Wird zurückgesetzt' : 'Gerät entfernt', kind === 'reset' ? 'Erscheint danach unter „Neu gefunden“.' : '');
           this.close(); refreshDevices(); return;
         }
         if (kind === 'move') {
@@ -249,15 +249,15 @@ export const DeviceDrawer = {
       <template v-if="tab === 'overview'">
         <div v-if="!hasHw" class="card card-pad mb">
           <div class="bold">Keine Hardware zugeordnet</div>
-          <div class="small muted mt-s">Dieser Geräteplatz enthält nur Konfiguration. Ordne einen Access Point zu – neu gefunden oder bereits verwaltet (z. B. beim Austausch eines defekten Geräts).</div>
+          <div class="small muted mt-s">Dieser Platzhalter wartet auf einen Access Point.</div>
           <button class="btn primary mt" @click="startAssign"><icon name="link"/>Hardware zuordnen</button>
         </div>
         <template v-else>
           <div v-if="d.error && !online" class="banner warn mb"><div class="b-ico"><icon name="alert"/></div><div class="small">{{ d.error }}</div></div>
           <div v-if="d.last_apply && d.last_apply.ok === false" class="banner warn mb"><div class="b-ico"><icon name="alert"/></div>
-            <div style="flex:1"><div class="bold small">Letzte Konfiguration nicht vollständig</div><div class="tiny">{{ d.last_apply.message }}</div></div>
+            <div style="flex:1"><div class="bold small">Konfiguration unvollständig</div><div class="tiny">{{ d.last_apply.message }}</div></div>
             <button class="btn sm" @click="tab='config'; loadConfig()">Details</button></div>
-          <div class="grid grid-4">
+          <div class="grid grid-4 tiles">
             <div class="card stat" style="padding:14px"><div class="s-label">Clients</div><div class="s-value" style="font-size:24px">{{ d.clients }}</div></div>
             <div class="card stat" style="padding:14px"><div class="s-label">CPU</div><div class="s-value" style="font-size:24px">{{ d.cpu != null ? Math.round(d.cpu) : '–' }}<small>%</small></div></div>
             <div class="card stat" style="padding:14px"><div class="s-label">Speicher</div><div class="s-value" style="font-size:24px">{{ d.memory != null ? Math.round(d.memory) : '–' }}<small>%</small></div></div>
@@ -288,11 +288,11 @@ export const DeviceDrawer = {
                 <icon :name="uplink.type === 'mesh' ? 'mesh' : 'cable'" size="19"/></div>
               <div style="flex:1"><div class="bold">{{ uplink.text }}</div>
                 <div class="small muted" v-if="uplink.type === 'lan'">ETH0 · {{ fmtSpeed(uplink.detail) }} · Hive {{ st.mesh?.hive }}</div>
-                <div class="small muted" v-for="nb in uplink.nbs || []">über {{ nb.mac }} · {{ bandLabel(nb.band) }} Kanal {{ nb.channel }} · {{ fmtRate(nb.tx_rate) }}</div></div>
+                <div class="small muted" v-for="nb in uplink.nbs || []">{{ apName(nb.mac) }} · {{ bandLabel(nb.band) }} · Kanal {{ nb.channel }} · {{ fmtRate(nb.tx_rate) }}</div></div>
               <div v-if="uplink.nb"><signal v-for="nb in uplink.nbs" :rssi="nb.rssi" show-label/></div></div>
           </div>
 
-          <div class="section-title mt-l">Verbundene Clients ({{ clients.length }})</div>
+          <div class="section-title mt-l">Clients ({{ clients.length }})</div>
           <div class="card">
             <table class="tbl" v-if="clients.length"><thead><tr><th>Client</th><th>WLAN</th><th>Signal</th><th class="num">Rate</th><th></th></tr></thead>
               <tbody><tr v-for="c in clients" :key="c.mac">
@@ -316,7 +316,7 @@ export const DeviceDrawer = {
             <span class="k">Konfiguriert</span><span class="v">{{ d.last_apply?.at ? fmtAgo(d.last_apply.at) + ' – ' + d.last_apply.message : '–' }}</span>
           </div>
           <div class="row mt wrap">
-            <button class="btn" @click="action('provision')"><icon name="refresh"/>Neu provisionieren</button>
+            <button class="btn" @click="action('provision')"><icon name="refresh"/>Neu konfigurieren</button>
             <button class="btn" @click="action('reconnect')"><icon name="link"/>Neu verbinden</button>
             <button class="btn danger" @click="confirm = 'reboot'"><icon name="power"/>Neustart</button>
           </div></div>
@@ -325,7 +325,7 @@ export const DeviceDrawer = {
 
       <!-- ================= RADIO ================= -->
       <template v-if="tab === 'radio' && form">
-        <div class="small muted mb">Leere Auswahl „Wie System“ übernimmt die Einstellungen aus <b>WLANs → Funk</b> bzw. <b>Mesh</b>. Abweichungen gelten nur für diesen Access Point.</div>
+        <div class="small muted mb">Gilt nur für diesen AP.</div>
         <div class="card mb" v-for="b in [{k:'band24', r:'wifi0', t:'2,4 GHz'}, {k:'band5', r:'wifi1', t:'5 GHz'}]" :key="b.k">
           <div class="card-head"><icon name="radio" size="18" style="color:var(--accent)"/><h3>{{ b.t }}</h3></div>
           <div class="form-grid" style="padding:14px 20px 18px">
@@ -346,7 +346,7 @@ export const DeviceDrawer = {
           </div>
         </div>
         <div class="card mb">
-          <div class="card-head"><icon name="wifi" size="18" style="color:var(--accent)"/><h3>WLANs auf diesem Access Point</h3><div class="spacer"></div>
+          <div class="card-head"><icon name="wifi" size="18" style="color:var(--accent)"/><h3>WLANs</h3><div class="spacer"></div>
             <seg :model-value="form.networks === null" @update:model-value="v => form.networks = v ? null : (site.wifi || []).map(w => w.id)" :options="[{value:true,label:'Alle'},{value:false,label:'Auswahl'}]"/></div>
           <div style="padding:8px 20px 14px">
             <label v-for="w in site?.wifi || []" :key="w.id" class="checkbox" :style="{opacity: form.networks === null ? .6 : 1}">
@@ -356,7 +356,7 @@ export const DeviceDrawer = {
           </div>
         </div>
         <div class="row"><div class="spacer"></div><button class="btn" @click="form = null; initForm()">Verwerfen</button>
-          <button class="btn primary" :disabled="saving" @click="save('radio')"><span v-if="saving" class="spinner sm white"></span>Speichern & anwenden</button></div>
+          <button class="btn primary" :disabled="saving" @click="save('radio')"><span v-if="saving" class="spinner sm white"></span>Anwenden</button></div>
       </template>
 
       <!-- ================= PORTS ================= -->
@@ -370,17 +370,17 @@ export const DeviceDrawer = {
           </div>
         </div>
         <div class="card mb">
-          <div class="card-head"><h3>ETH0 – Uplink</h3></div>
-          <div class="small muted" style="padding:6px 20px 16px">Der PoE-Port verbindet den Access Point mit dem Netzwerk (Backhaul) und bleibt aus Sicherheitsgründen immer im Uplink-Modus. Die Management-IP wird per DHCP bezogen.</div>
+          <div class="card-head"><h3>ETH0</h3></div>
+          <div class="small muted" style="padding:6px 20px 16px">Immer Uplink, damit der AP erreichbar bleibt.</div>
         </div>
         <div class="card mb">
           <div class="card-head"><h3>ETH1</h3><div class="spacer"></div>
             <seg :model-value="form.eth1 !== null" @update:model-value="setEth1Custom" :options="[{value:false,label:'Wie System'},{value:true,label:'Eigene'}]"/></div>
           <div style="padding:12px 20px 18px">
-            <div v-if="form.eth1 === null" class="small muted">System-Standard: <b>{{ eth1Default }}</b> (änderbar unter Systeme → Einstellungen)</div>
+            <div v-if="form.eth1 === null" class="small muted">Standard: <b>{{ eth1Default }}</b></div>
             <template v-else>
               <seg v-model="form.eth1.mode" block :options="[{value:'access',label:'Access'},{value:'uplink',label:'Uplink'},{value:'trunk',label:'Trunk'},{value:'disabled',label:'Aus'}]"/>
-              <div class="small muted mt-s">{{ {uplink:'Zweiter Backhaul-Port, z. B. zum Durchschleifen zu weiteren APs.', access:'Ein Endgerät (Drucker, PC, Kamera …) in genau einem VLAN.', trunk:'VLAN-fähiger Switch oder weiterer AP mit mehreren getaggten VLANs.', disabled:'Port ist abgeschaltet.'}[form.eth1.mode] }}</div>
+              <div class="small muted mt-s">{{ {uplink:'Für weitere APs.', access:'Für Endgeräte wie Drucker oder PC.', trunk:'Für VLAN-fähige Switches.', disabled:'Port ist aus.'}[form.eth1.mode] }}</div>
               <div class="form-grid mt" v-if="form.eth1.mode === 'access' || form.eth1.mode === 'trunk'">
                 <div class="field"><label>{{ form.eth1.mode === 'access' ? 'VLAN' : 'Natives VLAN' }}</label><input class="input" type="number" min="1" max="4094" v-model.number="form.eth1.vlan" placeholder="leer = Management-VLAN"></div>
                 <div class="field" v-if="form.eth1.mode === 'trunk'"><label>Erlaubte VLANs</label><input class="input mono" v-model="form.eth1.allowed_vlans" placeholder="all oder 10,20-30"></div>
@@ -389,43 +389,43 @@ export const DeviceDrawer = {
           </div>
         </div>
         <div class="row"><div class="spacer"></div><button class="btn" @click="form = null; initForm()">Verwerfen</button>
-          <button class="btn primary" :disabled="saving" @click="save('ports')"><span v-if="saving" class="spinner sm white"></span>Speichern & anwenden</button></div>
+          <button class="btn primary" :disabled="saving" @click="save('ports')"><span v-if="saving" class="spinner sm white"></span>Anwenden</button></div>
       </template>
 
       <!-- ================= SETTINGS ================= -->
       <template v-if="tab === 'settings' && form">
         <div class="card mb">
-          <div class="setting"><div class="s-text"><div class="s-title">Name</div><div class="s-desc">Wird auch als Hostname gesetzt ({{ d.hostname }})</div></div>
+          <div class="setting"><div class="s-text"><div class="s-title">Name</div><div class="s-desc">Hostname: {{ d.hostname }}</div></div>
             <div class="s-ctrl"><input class="input" v-model="form.name"></div></div>
-          <div class="setting"><div class="s-text"><div class="s-title">Status-LEDs</div><div class="s-desc">Eco: LEDs gehen nach 24 h in einen sparsamen Blinkmodus. System: {{ ledDefault }}</div></div>
+          <div class="setting"><div class="s-text"><div class="s-title">Status-LEDs</div><div class="s-desc">Standard: {{ ledDefault }}</div></div>
             <div class="s-ctrl"><seg v-model="form.led" :options="[{value:null,label:'System'},{value:'on',label:'Ein'},{value:'eco',label:'Eco'},{value:'off',label:'Aus'}]"/></div></div>
         </div>
         <div class="card mb">
-          <div class="card-head"><icon name="key" size="18" style="color:var(--accent)"/><h3>SSH- / Admin-Zugang</h3></div>
-          <div class="setting"><div class="s-text"><div class="s-title">Aktuelle Zugangsdaten</div><div class="s-desc">Benutzer <b>{{ d.username }}</b> · {{ d.password_synced ? 'entspricht dem Soll-Passwort' : 'Passwortänderung ausstehend' }} · Hostkey <span class="mono">{{ (d.host_key || '').slice(0, 26) }}…</span></div></div>
+          <div class="card-head"><icon name="key" size="18" style="color:var(--accent)"/><h3>Zugang</h3></div>
+          <div class="setting"><div class="s-text"><div class="s-title">Aktuelle Zugangsdaten</div><div class="s-desc">{{ d.username }}{{ d.password_synced ? '' : ' · Änderung steht aus' }}<div class="tiny mono">{{ (d.host_key || '').slice(0, 26) }}…</div></div></div>
             <div class="s-ctrl"><button class="btn sm" @click="showCreds">Anzeigen</button></div></div>
           <div v-if="creds" class="setting"><div class="s-text"><password-input :model-value="creds.password" readonly/><div class="tiny muted mt-s">ssh {{ creds.username }}@{{ d.ip }}</div></div></div>
-          <div class="setting"><div class="s-text"><div class="s-title">Eigenes Passwort für diesen AP</div><div class="s-desc">Leer lassen = System-Passwort (Systeme → Einstellungen). Wird beim Anwenden per SSH geändert und anschließend verifiziert.</div></div></div>
-          <div style="padding:0 20px 16px"><password-input v-model="form.device_password" generate placeholder="System-Passwort verwenden"/></div>
+          <div class="setting"><div class="s-text"><div class="s-title">Eigenes Passwort</div></div></div>
+          <div style="padding:0 20px 16px"><password-input v-model="form.device_password" generate placeholder="Leer = Passwort des Systems"/></div>
         </div>
         <div class="card mb">
-          <div class="card-head"><icon name="terminal" size="18" style="color:var(--accent)"/><h3>Zusätzliche CLI-Befehle</h3></div>
-          <div style="padding:8px 20px 16px"><div class="small muted mb">Werden nach der generierten Konfiguration angewendet – für alle HiveOS-Funktionen, die die Oberfläche nicht abbildet. Ein Befehl pro Zeile.</div>
-            <textarea class="input" v-model="form.extra_cli" placeholder="z. B. ntp server 192.168.1.1"></textarea></div>
+          <div class="card-head"><icon name="terminal" size="18" style="color:var(--accent)"/><h3>Eigene CLI-Befehle</h3></div>
+          <div style="padding:8px 20px 16px"><div class="small muted mb">Ein Befehl pro Zeile</div>
+            <textarea class="input" v-model="form.extra_cli" placeholder="ntp server 192.168.1.1"></textarea></div>
         </div>
         <div class="row mb"><div class="spacer"></div><button class="btn" @click="form = null; initForm()">Verwerfen</button>
-          <button class="btn primary" :disabled="saving" @click="save('settings')"><span v-if="saving" class="spinner sm white"></span>Speichern & anwenden</button></div>
+          <button class="btn primary" :disabled="saving" @click="save('settings')"><span v-if="saving" class="spinner sm white"></span>Anwenden</button></div>
 
         <div class="card">
           <div class="card-head"><h3>Verwaltung</h3></div>
-          <div class="setting"><div class="s-text"><div class="s-title">In anderes System verschieben</div></div>
+          <div class="setting"><div class="s-text"><div class="s-title">System wechseln</div></div>
             <div class="s-ctrl"><select class="input" v-model="moveTo" style="width:170px"><option value="" disabled>System wählen</option><option v-for="s in state.sites.filter(s => s.id !== d.site_id)" :value="s.id">{{ s.name }}</option></select>
               <button class="btn sm" :disabled="!moveTo" @click="action('move')">Verschieben</button></div></div>
-          <div class="setting"><div class="s-text"><div class="s-title">Hardware tauschen</div><div class="s-desc">Konfiguration dieses Geräts auf einen anderen Access Point übertragen.</div></div>
+          <div class="setting"><div class="s-text"><div class="s-title">Hardware tauschen</div><div class="s-desc">Einstellungen auf einen anderen AP übertragen.</div></div>
             <div class="s-ctrl"><button class="btn sm" @click="startAssign"><icon name="swap"/>Zuordnen</button></div></div>
-          <div class="setting"><div class="s-text"><div class="s-title">Aus Controller entfernen</div><div class="s-desc">Der AP behält seine aktuelle Konfiguration.</div></div>
+          <div class="setting"><div class="s-text"><div class="s-title">Entfernen</div><div class="s-desc">Der AP behält seine Konfiguration.</div></div>
             <div class="s-ctrl"><button class="btn sm danger" @click="confirm = 'forget'">Entfernen</button></div></div>
-          <div class="setting" v-if="hasHw"><div class="s-text"><div class="s-title">Zurücksetzen & entfernen</div><div class="s-desc">Werkseinstellungen wiederherstellen (Passwort wieder „aerohive“).</div></div>
+          <div class="setting" v-if="hasHw"><div class="s-text"><div class="s-title">Zurücksetzen & entfernen</div><div class="s-desc">Zurück auf Werkseinstellungen.</div></div>
             <div class="s-ctrl"><button class="btn sm danger solid" @click="confirm = 'reset'">Zurücksetzen</button></div></div>
         </div>
       </template>
@@ -437,44 +437,44 @@ export const DeviceDrawer = {
 
       <!-- ================= CONFIG ================= -->
       <template v-if="tab === 'config'">
-        <div class="row mb"><div class="bold">Soll-/Ist-Vergleich</div><div class="spacer"></div>
+        <div class="row mb"><div class="bold">Soll und Ist</div><div class="spacer"></div>
           <button class="btn sm" @click="loadConfig" :disabled="cfgLoading"><span v-if="cfgLoading" class="spinner sm"></span><icon v-else name="refresh"/>Aktualisieren</button>
-          <button class="btn sm primary" @click="action('provision')">Jetzt anwenden</button></div>
+          <button class="btn sm primary" @click="action('provision')">Anwenden</button></div>
         <div v-if="cfgErr" class="err-text mb">{{ cfgErr }}</div>
-        <div v-if="!cfg && !cfgLoading && !cfgErr" class="center"><button class="btn" @click="loadConfig">Konfiguration vom AP laden</button></div>
+        <div v-if="!cfg && !cfgLoading && !cfgErr" class="center"><button class="btn" @click="loadConfig">Vom AP laden</button></div>
         <template v-if="cfg">
           <div class="banner mb" :class="{warn: !cfg.in_sync}"><div class="b-ico"><icon :name="cfg.in_sync ? 'check' : 'alert'"/></div>
-            <div class="small">{{ cfg.in_sync ? 'Der Access Point entspricht exakt der gewünschten Konfiguration.' : cfg.steps.length + ' Befehl(e) ausstehend – werden beim nächsten Anwenden ausgeführt.' }}{{ cfg.password_change ? ' Zusätzlich: Passwortwechsel.' : '' }}</div></div>
+            <div class="small">{{ cfg.in_sync ? 'Alles aktuell' : cfg.steps.length + (cfg.steps.length === 1 ? ' Befehl steht aus' : ' Befehle stehen aus') }}{{ cfg.password_change ? ' · Passwort wird geändert' : '' }}</div></div>
           <template v-if="cfg.steps.length"><div class="section-title">Ausstehende Befehle</div>
             <div class="code"><div v-for="s in cfg.steps" :class="lineCls(s)">{{ linePrefix(s) }} {{ s.command }}</div></div></template>
-          <div class="section-title mt">Generierte Konfiguration</div>
+          <div class="section-title mt">Soll</div>
           <div class="code"><div v-for="l in cfg.desired">{{ l }}</div></div>
-          <div class="section-title mt">Running-Config des Access Points</div>
+          <div class="section-title mt">Ist</div>
           <div class="code"><div v-for="l in cfg.running">{{ l }}</div></div>
-          <template v-if="cfg.unmanaged.length"><div class="section-title mt">Nicht verwaltete Zeilen (bleiben unverändert)</div>
+          <template v-if="cfg.unmanaged.length"><div class="section-title mt">Nicht verwaltet, bleibt unverändert</div>
             <div class="code"><div v-for="l in cfg.unmanaged" class="faint">{{ l }}</div></div></template>
         </template>
-        <template v-if="d.last_apply?.errors?.length"><div class="section-title mt">Fehler beim letzten Anwenden</div>
+        <template v-if="d.last_apply?.errors?.length"><div class="section-title mt">Fehler</div>
           <div class="code"><div v-for="e in d.last_apply.errors"><span class="del">{{ e.command }}</span>\n  → {{ e.output }}</div></div></template>
       </template>
     </div>
   </div>
 
   <modal v-if="confirm" :title="{reboot:'Access Point neu starten?', forget:'Gerät entfernen?', reset:'Auf Werkseinstellungen zurücksetzen?'}[confirm]" @close="confirm = null">
-    <div v-if="busy" class="small muted mb">Warte, bis der Access Point den Neustart bestätigt …</div>
-    <div class="small">{{ {reboot:'Clients werden während des Neustarts (ca. 2–3 Minuten) getrennt.', forget:'Der Access Point wird nicht mehr verwaltet, behält aber seine Konfiguration und das gesetzte Passwort.', reset:'Die gesamte Konfiguration des Access Points wird gelöscht. Er startet neu und kann danach erneut übernommen werden.'}[confirm] }}</div>
+    <div v-if="busy" class="small muted mb">Warte auf Bestätigung …</div>
+    <div class="small">{{ {reboot:'Clients sind 2–3 Minuten getrennt.', forget:'Konfiguration und Passwort bleiben auf dem AP.', reset:'Löscht die gesamte Konfiguration. Danach kannst du den AP neu übernehmen.'}[confirm] }}</div>
     <template #foot><button class="btn" @click="confirm = null">Abbrechen</button>
       <button class="btn danger solid" :disabled="!!busy" @click="action(confirm)"><span v-if="busy" class="spinner sm white"></span>{{ {reboot:'Neu starten', forget:'Entfernen', reset:'Zurücksetzen'}[confirm] }}</button></template>
   </modal>
 
   <modal v-if="assign" title="Hardware zuordnen" @close="assign = null">
-    <div class="small muted mb">Die Konfiguration von „{{ d.name }}“ wird auf das gewählte Gerät übertragen.</div>
+    <div class="small muted mb">Das Gerät erhält die Einstellungen von „{{ d.name }}“.</div>
     <div class="field"><label>Gerät</label>
       <select class="input" v-model="assign.source"><option value="" disabled>Bitte wählen</option>
         <optgroup label="Neu gefunden" v-if="state.discovered.length"><option v-for="f in state.discovered" :value="'ip:' + f.ip">{{ f.model }} · {{ f.ip }} · {{ f.mac }}</option></optgroup>
         <optgroup label="Bereits verwaltet" v-if="otherDevices.length"><option v-for="x in otherDevices" :value="x.id">{{ x.name }} · {{ x.ip }} · {{ x.mac }}</option></optgroup>
       </select></div>
-    <div class="tiny muted mt-s">Bei einem bereits verwalteten Gerät wird dessen bisheriger Eintrag ersetzt.</div>
+    <div class="tiny muted mt-s">Verwaltete Geräte verlieren ihren bisherigen Eintrag.</div>
     <div v-if="assign.err" class="err-text mt-s">{{ assign.err }}</div>
     <template #foot><button class="btn" @click="assign = null">Abbrechen</button>
       <button class="btn primary" :disabled="!assign.source || assign.busy" @click="doAssign"><span v-if="assign.busy" class="spinner sm white"></span>Zuordnen</button></template>

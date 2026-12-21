@@ -1,7 +1,7 @@
 // HiveControl – application shell
 import {
   state, get, post, dismiss, refreshSites, refreshDevices, refreshDiscovery, setSite, currentSite, startPolling,
-  applyTheme, navigate, parseHash, SECURITY_LABEL, BANDS_LABEL, BACKHAUL_LABEL,
+  applyTheme, navigate, parseHash, SECURITY_LABEL, BANDS_LABEL, RADIO_BAND_LABEL,
 } from './core.js';
 import { registerUi } from './ui.js';
 import { SetupView, LoginView } from './views/setup.js';
@@ -9,49 +9,39 @@ import { DashboardView } from './views/dashboard.js';
 import { DevicesView } from './views/devices.js';
 import { DeviceDrawer } from './views/device.js';
 import { WifiView } from './views/wifi.js';
-import { MeshView } from './views/mesh.js';
-import { ClientsView } from './views/clients.js';
+import { NetworkView } from './views/network.js';
+import { SpeedtestView } from './views/speedtest.js';
 import { SystemsView } from './views/systems.js';
 import { HealthView, LogView, SettingsView } from './views/health.js';
+import { MoreView } from './views/more.js';
 
 const ROUTES = {
   dashboard: { view: 'DashboardView', title: 'Übersicht', icon: 'dashboard' },
   devices: { view: 'DevicesView', title: 'Geräte', icon: 'ap' },
   wifi: { view: 'WifiView', title: 'WLANs', icon: 'wifi' },
-  mesh: { view: 'MeshView', title: 'Mesh & Hive', icon: 'mesh' },
-  clients: { view: 'ClientsView', title: 'Clients', icon: 'clients' },
+  network: { view: 'NetworkView', title: 'Netzwerk', icon: 'mesh' },
+  speedtest: { view: 'SpeedtestView', title: 'Speedtest', icon: 'speed' },
   health: { view: 'HealthView', title: 'SSH-Verbindungen', icon: 'health' },
   log: { view: 'LogView', title: 'Protokoll', icon: 'log' },
   systems: { view: 'SystemsView', title: 'Systeme', icon: 'systems' },
   settings: { view: 'SettingsView', title: 'Einstellungen', icon: 'settings' },
+  more: { view: 'MoreView', title: 'Mehr', icon: 'more' },
 };
+const MAIN = ['dashboard', 'devices', 'wifi', 'network', 'speedtest'];
+const ADMIN = ['health', 'log', 'systems', 'settings'];
+const TABS = ['dashboard', 'devices', 'network', 'speedtest', 'more'];
 
 const Root = {
-  components: { SetupView, LoginView, DashboardView, DevicesView, DeviceDrawer, WifiView, MeshView, ClientsView, SystemsView, HealthView, LogView, SettingsView },
-  data() { return { siteMenu: false, booted: false }; },
+  components: { SetupView, LoginView, DashboardView, DevicesView, DeviceDrawer, WifiView, NetworkView, SpeedtestView, SystemsView, HealthView, LogView, SettingsView, MoreView },
+  data() { return { siteMenu: false, booted: false, MAIN, ADMIN, TABS }; },
   computed: {
     route() { return ROUTES[state.route.name] || ROUTES.dashboard; },
+    tab() { return TABS.includes(state.route.name) ? state.route.name : 'more'; },
     site() { return currentSite(); },
     newCount() { return state.discovered.filter(d => d.status === 'factory').length; },
-    deviceCount() { return state.devices.filter(d => d.mac).length; },
     offlineCount() { return state.devices.filter(d => d.mac && d.state !== 'online').length; },
     clientCount() { return state.devices.reduce((a, d) => a + (d.clients || 0), 0); },
     runningJobs() { return state.jobs.filter(j => j.status === 'running'); },
-    subtitle() {
-      const s = this.site; if (!s) return '';
-      switch (state.route.name) {
-        case 'dashboard': return `${s.name} · Hive „${s.hive}“`;
-        case 'devices': return `${this.deviceCount} Access Point(s) in ${s.name}`;
-        case 'wifi': return `${s.wifi} WLAN(s) · ${s.name}`;
-        case 'mesh': return `Backhaul: ${BACKHAUL_LABEL[s.backhaul] || '–'}`;
-        case 'clients': return `${this.clientCount} verbunden`;
-        case 'health': return 'Persistente Management-Sitzungen zu den Access Points';
-        case 'log': return `Ereignisse in ${s.name}`;
-        case 'systems': return 'Standorte, Vorlagen, Import & Export';
-        case 'settings': return 'Controller';
-        default: return '';
-      }
-    },
   },
   async mounted() {
     applyTheme();
@@ -106,14 +96,13 @@ const Root = {
           <div class="menu-item" @click="navigate('systems'); siteMenu = false"><icon name="systems" size="16"/>Systeme verwalten</div>
         </div>
       </div>
-      <a v-for="(r, key) in {dashboard: ROUTES.dashboard, devices: ROUTES.devices, wifi: ROUTES.wifi, mesh: ROUTES.mesh, clients: ROUTES.clients}" :key="key"
-         class="nav-item" :class="{active: state.route.name === key}" @click="navigate(key)">
-        <icon :name="r.icon"/>{{ r.title }}
-        <span v-if="key === 'devices' && newCount" class="nav-badge orange" title="Neu gefundene Geräte">{{ newCount }} neu</span>
+      <a v-for="key in MAIN" :key="key" class="nav-item" :class="{active: state.route.name === key}" @click="navigate(key)">
+        <icon :name="ROUTES[key].icon"/>{{ ROUTES[key].title }}
+        <span v-if="key === 'devices' && newCount" class="nav-badge orange">{{ newCount }} neu</span>
         <span v-else-if="key === 'devices' && offlineCount" class="nav-badge orange">{{ offlineCount }} offline</span>
-        <span v-else-if="key === 'clients' && clientCount" class="nav-badge">{{ clientCount }}</span></a>
+        <span v-else-if="key === 'network' && clientCount" class="nav-badge" title="Clients">{{ clientCount }}</span></a>
       <div class="nav-section">Verwaltung</div>
-      <a v-for="key in ['health', 'log', 'systems', 'settings']" :key="key" class="nav-item" :class="{active: state.route.name === key}" @click="navigate(key)">
+      <a v-for="key in ADMIN" :key="key" class="nav-item" :class="{active: state.route.name === key}" @click="navigate(key)">
         <icon :name="ROUTES[key].icon"/>{{ ROUTES[key].title }}</a>
       <div class="sidebar-foot">
         <div v-if="runningJobs.length" class="nav-item" style="cursor:default"><span class="spinner sm"></span><span class="small">{{ runningJobs[0].title }}</span></div>
@@ -121,9 +110,14 @@ const Root = {
       </div>
     </aside>
     <main class="main">
-      <div class="topbar"><div><h1>{{ route.title }}</h1><div class="sub">{{ subtitle }}</div></div><div class="spacer"></div></div>
-      <div class="content"><component :is="route.view" :key="state.route.name"/></div>
+      <div class="topbar"><button v-if="tab === 'more' && state.route.name !== 'more'" class="back" aria-label="Zurück" @click="navigate('more')"><icon name="chevron" size="22"/></button>
+        <h1>{{ route.title }}</h1><div class="spacer"></div><span class="small muted ellipsis m-only">{{ site?.name }}</span></div>
+      <div class="content"><component :is="route.view" :key="state.route.name" @logout="logout"/></div>
     </main>
+    <nav class="tabbar">
+      <button v-for="key in TABS" :key="key" :class="{on: tab === key}" @click="navigate(key)">
+        <span class="tb-ico"><icon :name="ROUTES[key].icon" size="24"/><i v-if="key === 'devices' && (newCount || offlineCount)">{{ newCount || offlineCount }}</i></span>{{ ROUTES[key].title }}</button>
+    </nav>
     <device-drawer v-if="state.drawerDevice" :id="state.drawerDevice"/>
   </div>
   <div class="toasts">
@@ -137,5 +131,5 @@ const Root = {
 
 const app = Vue.createApp(Root);
 registerUi(app);
-Object.assign(app.config.globalProperties, { state, navigate, dismiss, ROUTES, SECURITY_LABEL, BANDS_LABEL, BACKHAUL_LABEL });
+Object.assign(app.config.globalProperties, { state, navigate, dismiss, ROUTES, SECURITY_LABEL, BANDS_LABEL, RADIO_BAND_LABEL });
 app.mount('#app');

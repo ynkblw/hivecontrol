@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import heapq
 import os
 import logging
 import secrets
@@ -218,8 +219,7 @@ class DeviceRuntime:
         st["_uplink"] = uplink or prev
         if uplink and prev and uplink != prev and dev:
             if uplink == "mesh":
-                via = next((d.name for d in self.ctl.store.state.devices
-                            if d.mac and amrp.get("portal_mac") and d.mac[:14] == amrp["portal_mac"][:14]), None)
+                via = getattr(self.ctl._owner(amrp.get("portal_mac"), self.ctl.store.state.devices), "name", None)
                 self.ctl.event("warn", f"{dev.name}: Uplink jetzt über WLAN-Mesh{' via ' + via if via else ''} "
                                        f"(kein LAN-Link an eth0?)", device=dev)
             else:
@@ -764,7 +764,7 @@ class Controller:
             "busy": rt.busy if rt else None,
             "error": rt.error if rt else None,
             "uptime": st.get("uptime"),
-            "clients": len(st.get("clients", [])),
+            "clients": len(self._status(d).get("clients", [])),
             "cpu": st.get("cpu"),
             "memory": (st.get("memory") or {}).get("used_pct"),
             "temperature": st.get("temperature"),
@@ -797,16 +797,125 @@ class Controller:
         for d in self.store.state.devices:
             if site_id and d.site_id != site_id:
                 continue
-            rt = self.runtimes.get(d.id)
-            if not rt:
-                continue
-            for c in rt.status.get("clients", []):
+            for c in self._status(d).get("clients", []):
                 out.append({**c, "ap_id": d.id, "ap_name": d.name, "network_vlan": vlan_by_ssid.get(c.get("ssid"))})
         out.sort(key=lambda c: (c.get("ap_name") or "", c.get("rssi") or -100), reverse=False)
         return out
 
+    # ------------------------------------------------------------- mesh paths
+    def _status(self, d: Device) -> dict:
+        """Live values of an AP; an unreachable one has none (its last values would be stale)."""
+        rt = self.runtimes.get(d.id)
+        return rt.status if rt and rt.state not in ("offline", "auth_error") else {}
+
+    def _role(self, d: Device) -> str:
+        mesh = self._status(d).get("mesh", {})
+        return "portal" if mesh.get("is_portal") else ("mesh" if mesh.get("uplink_wireless") else "unknown")
+
+    @staticmethod
+    def _owner(mac: str | None, devs: list[Device]) -> Device | None:
+        """The AP a radio MAC belongs to (every AP owns a block of 64 addresses from its base MAC on)."""
+        if not mac:
+            return None
+        num = int(mac.replace(":", ""), 16)
+        near = [(num - int(d.mac.replace(":", ""), 16), d) for d in devs if d.mac]
+        block = [x for x in near if 0 <= x[0] < 64]
+        if block:
+            return min(block, key=lambda x: x[0])[1]
+        return next((d for d in devs if d.mac and d.mac[:14] == mac[:14]), None)
+
+    def mesh_paths(self, site_id: str) -> dict[str, list[dict]]:
+        """Way of every mesh point to its portal: {device id: [{"to": id, "links": [...]}, ...]}.
+
+        HiveOS names only the portal, not the APs in between. They are derived from the measured
+        radio links: like AMRP we take the way with the least airtime (rate of every hop).
+        """
+        devs = [d for d in self.store.site_devices(site_id) if d.mac]
+        links: dict[tuple[str, str], list[dict]] = {}
+        for d in devs:
+            for nb in self._status(d).get("mesh", {}).get("hive_neighbors", []):
+                other = self._owner(nb.get("mac"), devs)
+                if other and other.id != d.id:
+                    links.setdefault((d.id, other.id), []).append(nb)
+        for (a, b), found in list(links.items()):           # seen from one side only
+            links.setdefault((b, a), found)
+
+        def cost(found: list[dict]) -> float:
+            return 1 + min(1000 / max(nb.get("tx_rate") or 1, 1) for nb in found)
+
+        role = {d.id: self._role(d) for d in devs}
+        trees: dict[str, dict[str, tuple[float, str | None]]] = {}
+        for portal in (i for i, r in role.items() if r == "portal"):
+            best: dict[str, tuple[float, str | None]] = {portal: (0.0, None)}
+            heap = [(0.0, portal)]
+            while heap:
+                dist, node = heapq.heappop(heap)
+                if dist > best[node][0]:
+                    continue
+                for (child, parent), found in links.items():
+                    if parent != node or role.get(child) != "mesh":
+                        continue
+                    new = dist + cost(found)
+                    if new < best.get(child, (float("inf"), None))[0]:
+                        best[child] = (new, node)
+                        heapq.heappush(heap, (new, child))
+            trees[portal] = best
+
+        out: dict[str, list[dict]] = {}
+        for d in devs:
+            if role[d.id] != "mesh":
+                continue
+            owner = self._owner(self._status(d)["mesh"].get("portal_mac"), devs)
+            portal = owner.id if owner else None
+            if portal not in trees or d.id not in trees[portal]:
+                reach = [p for p, t in trees.items() if d.id in t]
+                portal = min(reach, key=lambda p: trees[p][d.id][0]) if reach else None
+            if portal is None:
+                continue
+            hops, node = [], d.id
+            while node != portal:
+                parent = trees[portal][node][1]
+                found = sorted(links[(node, parent)], key=lambda nb: nb.get("band") or "", reverse=True)
+                hops.append({"to": parent, "links": [{k: nb.get(k) for k in ("band", "channel", "rssi", "tx_rate")}
+                                                     for nb in found]})
+                node = parent
+            out[d.id] = hops
+        return out
+
+    def find_client(self, ip: str | None, mac: str | None = None) -> tuple[Device, dict] | None:
+        """The Wi-Fi client with this address and the AP it is connected to."""
+        mac = mac or read_arp_table().get(ip or "")
+        hits = []
+        for d in self.store.state.devices:
+            for c in self._status(d).get("clients", []):
+                if (mac and c["mac"] == mac) or (not mac and ip and c.get("ip") == ip):
+                    hits.append((d, c))
+        # after roaming the old AP can list the client a little longer: the newest association wins
+        return min(hits, key=lambda h: h[1].get("assoc_time") or "~") if hits else None
+
+    def client_path(self, ip: str | None, mac: str | None = None) -> dict:
+        """All APs between a Wi-Fi client and the LAN. ``mac`` is the user's choice if the address is no help."""
+        hit, manual = self.find_client(ip), False
+        if hit is None and mac:
+            hit, manual = self.find_client(None, mac), True
+        if hit is None:
+            return {"client": None, "hops": [], "manual": False}
+        ap, client = hit
+        hops = [{"id": ap.id, "name": ap.name, "role": self._role(ap), "links": []}]
+        for h in self.mesh_paths(ap.site_id).get(ap.id, []):
+            d = self.store.device(h["to"])
+            hops.append({"id": d.id, "name": d.name, "role": self._role(d), "links": h["links"]})
+        return {"client": client, "hops": hops, "manual": manual}
+
+    def poll_soon(self, max_age: float) -> None:
+        """Ask the APs for fresh values if the last ones are older than ``max_age`` seconds."""
+        for rt in self.runtimes.values():
+            if rt.session and not rt.busy and rt.last_poll and time.time() - rt.last_poll > max_age:
+                rt.wake()
+
     def topology(self, site_id: str) -> dict:
         devs = self.store.site_devices(site_id)
+        paths = self.mesh_paths(site_id)
         by_mac: dict[str, Device] = {}
         nodes = []
         links = []
@@ -818,23 +927,23 @@ class Controller:
             if not d.mac:
                 continue
             rt = self.runtimes.get(d.id)
-            st = rt.status if rt else {}
+            st = self._status(d)
             mesh = st.get("mesh", {})
             radios = st.get("radios", {})
             nodes.append({
                 "id": d.id, "name": d.name, "mac": d.mac, "ip": d.ip,
                 "state": rt.state if rt else "connecting",
-                "role": "portal" if mesh.get("is_portal") else ("mesh" if mesh.get("uplink_wireless") else "unknown"),
+                "role": self._role(d),
                 "clients": len(st.get("clients", [])),
+                "channel24": radios.get("wifi0", {}).get("channel"),
                 "channel5": radios.get("wifi1", {}).get("channel"),
                 "hive": mesh.get("hive"),
                 "wifi1_mode": radios.get("wifi1", {}).get("mode"),
-                "portal_id": next((x.id for x in devs if x.mac and mesh.get("portal_mac")
-                                   and x.mac[:14] == mesh["portal_mac"][:14]), None),
+                "portal_id": getattr(self._owner(mesh.get("portal_mac"), devs), "id", None),
+                "uplink": (paths.get(d.id) or [None])[0],
             })
             for nb in mesh.get("hive_neighbors", []):
-                other = by_mac.get(nb["mac"]) or next((x for x in devs if x.mac and nb["mac"] and
-                                                       x.mac[:14] == nb["mac"][:14]), None)
+                other = self._owner(nb["mac"], devs)
                 links.append({"from": d.id, "to": other.id if other else None, "to_mac": nb["mac"],
                               "type": "wireless", "rssi": nb.get("rssi"), "snr": nb.get("snr"),
                               "tx_rate": nb.get("tx_rate"), "rx_rate": nb.get("rx_rate"),

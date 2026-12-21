@@ -13,11 +13,12 @@ from typing import Any, Optional
 
 import asyncssh
 from fastapi import Depends, FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ValidationError
+from starlette.datastructures import MutableHeaders
 
-from . import auth
+from . import auth, speedtest
 from .controller import Controller
 from .discovery import parse_networks
 from .models import (AdminUser, Device, DeviceDefaults, DeviceOverrides, HiveSettings, RadioSettings,
@@ -696,6 +697,48 @@ async def job(jid: str):
     return j.public()
 
 
+# ----------------------------------------------------------------- speed test
+SPEED = speedtest.SpeedTest()
+
+
+def _speed_session(sid: str) -> speedtest.Session:
+    s = SPEED.get(sid)
+    if s is None:
+        raise HTTPException(410, "Speedtest beendet")
+    return s
+
+
+@app.post("/api/speedtest", dependencies=AUTH)
+async def speed_start():
+    return {"id": SPEED.open().id}
+
+
+@app.get("/api/speedtest/{sid}/down", dependencies=AUTH)
+async def speed_down(sid: str):
+    return StreamingResponse(speedtest.download(_speed_session(sid)), media_type="application/octet-stream",
+                             headers={"X-Accel-Buffering": "no"})
+
+
+@app.post("/api/speedtest/{sid}/up", dependencies=AUTH, status_code=204)
+async def speed_up(sid: str, request: Request):
+    await speedtest.upload(_speed_session(sid), request.stream())
+
+
+@app.get("/api/speedtest/{sid}", dependencies=AUTH)
+async def speed_status(sid: str, request: Request, mac: Optional[str] = None):
+    s = _speed_session(sid)
+    s.touch()
+    C().poll_soon(2.5)
+    return {"t": time.monotonic(), "up_bytes": s.up_bytes,
+            **C().client_path(request.client.host if request.client else None, mac)}
+
+
+@app.delete("/api/speedtest/{sid}", dependencies=AUTH)
+async def speed_stop(sid: str):
+    SPEED.close(sid)
+    return {"ok": True}
+
+
 # ----------------------------------------------------------------- settings
 @app.get("/api/settings", dependencies=AUTH)
 async def get_settings():
@@ -716,7 +759,7 @@ async def put_settings(body: dict):
 
 @app.get("/api/system", dependencies=AUTH)
 async def system_info():
-    return {"version": "1.2.0", "data_dir": DATA_DIR, "devices": len(C().store.state.devices),
+    return {"version": "1.3.0", "data_dir": DATA_DIR, "devices": len(C().store.state.devices),
             "passive_discovery": C().passive.available}
 
 
@@ -800,18 +843,33 @@ async def terminal(ws: WebSocket, did: str):
 
 
 # ----------------------------------------------------------------- static web
-@app.middleware("http")
-async def cache_headers(request: Request, call_next):
-    resp = await call_next(request)
-    p = request.url.path
-    if p.startswith("/static/vendor/"):
-        resp.headers.setdefault("Cache-Control", "public, max-age=86400")
-    elif p.startswith("/static/"):
-        # app code changes with every update: always revalidate (ETag/Last-Modified -> 304)
-        resp.headers["Cache-Control"] = "no-cache"
-    elif p.startswith("/api/"):
-        resp.headers.setdefault("Cache-Control", "no-store")
-    return resp
+class CacheHeaders:
+    """Plain ASGI middleware: it only touches the headers, the speed test streams pass untouched."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        p = scope["path"]
+
+        async def send_with_headers(msg):
+            if msg["type"] == "http.response.start":
+                headers = MutableHeaders(scope=msg)
+                if p.startswith("/static/vendor/"):
+                    headers.setdefault("Cache-Control", "public, max-age=86400")
+                elif p.startswith("/static/"):
+                    # app code changes with every update: always revalidate (ETag/Last-Modified -> 304)
+                    headers["Cache-Control"] = "no-cache"
+                elif p.startswith("/api/"):
+                    headers.setdefault("Cache-Control", "no-store")
+            await send(msg)
+
+        await self.app(scope, receive, send_with_headers)
+
+
+app.add_middleware(CacheHeaders)
 
 
 if WEB_DIR.exists():

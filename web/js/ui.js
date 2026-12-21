@@ -1,5 +1,5 @@
 // Shared UI components and icons
-import { signalQuality, copyText, genPassword } from './core.js';
+import { signalQuality, copyText, genPassword, openSheet } from './core.js';
 
 const P = {
   dashboard: '<rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/>',
@@ -47,6 +47,11 @@ const P = {
   sparkle: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>',
   cpu: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2.5V6M15 2.5V6M9 18v3.5M15 18v3.5M2.5 9H6M2.5 15H6M18 9h3.5M18 15h3.5"/>',
   shield: '<path d="M12 3 4.5 6v5.5c0 4.5 3.2 8.2 7.5 9.5 4.3-1.3 7.5-5 7.5-9.5V6z"/><path d="m8.8 12 2.2 2.2 4.4-4.4"/>',
+  phone: '<rect x="6.5" y="2.5" width="11" height="19" rx="2.6"/><path d="M10.8 18.4h2.4"/>',
+  speed: '<path d="M4.2 18a9 9 0 1 1 15.6 0"/><path d="m12 14 4-5"/><circle cx="12" cy="14.2" r="1.4" fill="currentColor"/>',
+  server: '<rect x="3.5" y="4" width="17" height="6.8" rx="2"/><rect x="3.5" y="13.2" width="17" height="6.8" rx="2"/><path d="M7 7.4h.01M7 16.6h.01"/>',
+  more: '<circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/>',
+  share: '<path d="M12 14.5V3m0 0L8 7m4-4 4 4"/><path d="M8 10H6.5A1.5 1.5 0 0 0 5 11.5v7A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-7a1.5 1.5 0 0 0-1.5-1.5H16"/>',
   swap: '<path d="M7 4 3.5 7.5 7 11M3.5 7.5H17M17 13l3.5 3.5L17 20M20.5 16.5H7"/>',
 };
 
@@ -75,9 +80,12 @@ export const Seg = {
 export const Modal = {
   props: { title: String, wide: Boolean },
   emits: ['close'],
-  mounted() { this._k = e => { if (e.key === 'Escape') this.$emit('close'); }; document.addEventListener('keydown', this._k); },
-  unmounted() { document.removeEventListener('keydown', this._k); },
-  template: `<teleport to="body"><div class="overlay" @click="$emit('close')"></div>
+  mounted() {
+    this._k = e => { if (e.key === 'Escape') this.$emit('close'); }; document.addEventListener('keydown', this._k);
+    this._s = openSheet(() => this.$emit('close'));
+  },
+  unmounted() { document.removeEventListener('keydown', this._k); this._s(); },
+  template: `<teleport to="body"><div class="overlay top" @click="$emit('close')"></div>
     <div class="modal-wrap" @click.self="$emit('close')"><div class="modal" :class="{wide}">
       <div class="modal-head"><h2>{{ title }}</h2><div class="spacer"></div>
         <button class="btn ghost icon sm" @click="$emit('close')"><icon name="close"/></button></div>
@@ -169,7 +177,22 @@ export const QrCode = {
 
 export const Empty = {
   props: { icon: { type: String, default: 'info' }, title: String, text: String },
-  template: `<div class="empty"><div class="e-ico"><icon :name="icon"/></div><h3>{{ title }}</h3><div>{{ text }}</div><div class="mt"><slot/></div></div>`,
+  template: `<div class="empty"><div class="e-ico"><icon :name="icon"/></div><h3>{{ title }}</h3><div v-if="text">{{ text }}</div><div v-if="$slots.default" class="mt"><slot/></div></div>`,
+};
+
+export const SearchInput = {
+  props: { modelValue: String, placeholder: String },
+  emits: ['update:modelValue'],
+  template: `<div class="search"><icon name="search" size="16"/><input class="input" type="search" :value="modelValue" :placeholder="placeholder" @input="$emit('update:modelValue', $event.target.value)"></div>`,
+};
+
+// appears as soon as something was changed; stays in view while scrolling
+export const SaveBar = {
+  props: { show: Boolean, saving: Boolean },
+  emits: ['save', 'reset'],
+  template: `<div v-if="show" class="save-bar"><span class="small muted m-hide">Nicht gespeichert</span><div class="spacer m-hide"></div>
+    <button class="btn" @click="$emit('reset')">Verwerfen</button>
+    <button class="btn primary" :disabled="saving" @click="$emit('save')"><span v-if="saving" class="spinner sm white"></span>Anwenden</button></div>`,
 };
 
 export function registerUi(app) {
@@ -184,4 +207,6 @@ export function registerUi(app) {
   app.component('password-input', PasswordInput);
   app.component('qr-code', QrCode);
   app.component('empty', Empty);
+  app.component('search-input', SearchInput);
+  app.component('save-bar', SaveBar);
 }

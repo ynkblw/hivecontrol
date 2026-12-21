@@ -21,9 +21,9 @@
 </p>
 
 <p align="center">
-  <img src="docs/img/setup-welcome.png" width="32%" alt="Einrichtungsassistent – Start">
-  <img src="docs/img/setup-basics.png" width="32%" alt="Einrichtungsassistent – System & WLAN erklärt">
-  <img src="docs/img/setup-done.png" width="32%" alt="Einrichtungsassistent – Abschluss">
+  <img src="docs/img/app-overview.png" width="24%" alt="Übersicht">
+  <img src="docs/img/app-network.png" width="24%" alt="Netzwerk: Topologie mit Clients">
+  <img src="docs/img/app-speedtest.png" width="24%" alt="Speedtest mit dem Weg über die Access Points">
 </p>
 
 ---
@@ -79,6 +79,7 @@ Alles Weitere steht im **[Handbuch](docs/HANDBUCH.md)**:
 
 * [Erste Schritte](docs/HANDBUCH.md#erste-schritte) – vom Einrichtungsassistenten bis zum ersten übernommenen AP
 * [Funktionen](docs/HANDBUCH.md#funktionen) – was HiveControl alles kann
+* [Speedtest](docs/HANDBUCH.md#speedtest) und [App fürs Smartphone](docs/HANDBUCH.md#als-app-auf-dem-smartphone)
 * [Plattformen](docs/HANDBUCH.md#plattformen) – Unterschiede zwischen Linux und Docker Desktop (Windows/macOS)
 * [Konfiguration](docs/HANDBUCH.md#konfiguration) – Umgebungsvariablen, Daten, HTTPS
 * [So wird konfiguriert](docs/HANDBUCH.md#so-wird-konfiguriert) – Ablauf mit Totmannschalter und Rollback

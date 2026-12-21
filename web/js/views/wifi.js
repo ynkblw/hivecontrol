@@ -43,7 +43,7 @@ export const WifiView = {
       try {
         if (e.id) await put(`/api/sites/${state.siteId}/wifi/${e.id}`, body);
         else await post(`/api/sites/${state.siteId}/wifi`, body);
-        toast('ok', e.id ? 'WLAN gespeichert' : 'WLAN angelegt', 'Wird auf die Access Points übertragen …');
+        toast('ok', e.id ? 'Gespeichert' : 'WLAN angelegt', 'Wird auf alle APs übertragen.');
         this.edit = null; this.load();
       } catch (err) { e.err = err.message; } finally { e.busy = false; }
     },
@@ -55,7 +55,7 @@ export const WifiView = {
     },
     async saveRadio() {
       this.savingRadio = true;
-      try { await put(`/api/sites/${state.siteId}`, { radio: this.radio }); toast('ok', 'Funkeinstellungen gespeichert', 'Wird auf alle Access Points übertragen …'); this.load(); }
+      try { await put(`/api/sites/${state.siteId}`, { radio: this.radio }); toast('ok', 'Gespeichert', 'Wird auf alle APs übertragen.'); this.load(); }
       catch (e) { toastError(e); } finally { this.savingRadio = false; }
     },
     qrText(w) {
@@ -77,7 +77,7 @@ export const WifiView = {
       <div v-for="w in site.wifi" :key="w.id" class="card wifi-card" @click="editNet(w)">
         <div class="row"><div class="w-ico" :class="{off: !w.enabled}"><icon name="wifi"/></div>
           <div style="flex:1;min-width:0"><div class="w-name ellipsis">{{ w.ssid }}</div>
-            <div class="small muted">{{ w.enabled ? (countBySsid[w.ssid] || 0) + ' Clients verbunden' : 'Deaktiviert' }}</div></div>
+            <div class="small muted">{{ !w.enabled ? 'Aus' : countBySsid[w.ssid] === 1 ? '1 Client' : (countBySsid[w.ssid] || 0) + ' Clients' }}</div></div>
           <toggle :model-value="w.enabled" @update:model-value="toggle(w)"/></div>
         <div class="chip-list">
           <span class="badge" :class="w.security === 'open' ? 'orange' : 'green'"><icon :name="w.security === 'open' ? 'unlock' : 'lock'" size="12"/>{{ SECURITY_LABEL[w.security] }}</span>
@@ -92,35 +92,34 @@ export const WifiView = {
     </div>
 
     <div class="card mt-l" v-if="radio">
-      <div class="card-head"><icon name="radio" size="18" style="color:var(--accent)"/><h3>Funk-Einstellungen</h3><span class="card-sub">gelten für alle Access Points dieses Systems</span></div>
-      <div class="setting"><div class="s-text"><div class="s-title">2,4 GHz – Kanal</div><div class="s-desc">Automatisch wählt jeder AP den besten freien Kanal (ACSP). Empfohlen: 1, 6 oder 11.</div></div>
+      <div class="card-head"><h3>Funk</h3><span class="card-sub">für alle APs</span></div>
+      <div class="setting"><div class="s-text"><div class="s-title">2,4 GHz: Kanal</div><div class="s-desc">Empfohlen: 1, 6 oder 11</div></div>
         <div class="s-ctrl"><select class="input" v-model="radio.band24.channel" style="width:160px"><option value="auto">Automatisch</option><option v-for="c in chan24" :value="c">Kanal {{ c }}</option></select></div></div>
-      <div class="setting"><div class="s-text"><div class="s-title">2,4 GHz – Sendeleistung</div></div>
+      <div class="setting"><div class="s-text"><div class="s-title">2,4 GHz: Sendeleistung</div></div>
         <div class="s-ctrl"><select class="input" v-model="radio.band24.power" style="width:160px"><option value="auto">Automatisch</option><option v-for="p in 20" :value="p">{{ p }} dBm</option></select></div></div>
-      <div class="setting"><div class="s-text"><div class="s-title">5 GHz – Kanal</div><div class="s-desc">Die Kanalliste richtet sich nach dem Ländercode der Access Points.</div></div>
+      <div class="setting"><div class="s-text"><div class="s-title">5 GHz: Kanal</div></div>
         <div class="s-ctrl"><select class="input" v-model="radio.band5.channel" style="width:160px"><option value="auto">Automatisch</option><option v-for="c in chan5" :value="c">Kanal {{ c }}</option></select></div></div>
-      <div class="setting"><div class="s-text"><div class="s-title">5 GHz – Kanalbreite</div><div class="s-desc">80 MHz = höchster Durchsatz, 20/40 MHz = robuster bei vielen APs.</div></div>
+      <div class="setting"><div class="s-text"><div class="s-title">5 GHz: Kanalbreite</div><div class="s-desc">Breiter ist schneller, schmaler ist stabiler.</div></div>
         <div class="s-ctrl"><seg v-model="radio.band5.width" :options="[{value:20,label:'20'},{value:40,label:'40'},{value:80,label:'80 MHz'}]"/></div></div>
-      <div class="setting"><div class="s-text"><div class="s-title">5 GHz – Sendeleistung</div></div>
+      <div class="setting"><div class="s-text"><div class="s-title">5 GHz: Sendeleistung</div></div>
         <div class="s-ctrl"><select class="input" v-model="radio.band5.power" style="width:160px"><option value="auto">Automatisch</option><option v-for="p in 20" :value="p">{{ p }} dBm</option></select></div></div>
-      <div class="setting"><div class="s-text"><div class="s-title">Band Steering</div><div class="s-desc">Dualband-fähige Geräte bevorzugt ins 5-GHz-Band lenken.</div></div>
+      <div class="setting"><div class="s-text"><div class="s-title">Band Steering</div><div class="s-desc">Geräte bevorzugt auf 5 GHz lenken.</div></div>
         <div class="s-ctrl"><toggle v-model="radio.band_steering"/></div></div>
-      <div class="setting" v-if="radioDirty"><div class="spacer"></div><button class="btn" @click="radio = JSON.parse(JSON.stringify(site.radio))">Verwerfen</button>
-        <button class="btn primary" :disabled="savingRadio" @click="saveRadio"><span v-if="savingRadio" class="spinner sm white"></span>Speichern & anwenden</button></div>
     </div>
+    <save-bar :show="radioDirty" :saving="savingRadio" @save="saveRadio" @reset="radio = JSON.parse(JSON.stringify(site.radio))"/>
 
     <modal v-if="edit" :title="edit.id ? 'WLAN bearbeiten' : 'Neues WLAN'" @close="edit = null">
       <div class="col" style="gap:14px">
         <div class="field"><label>Name (SSID)</label><input class="input" v-model="edit.ssid" maxlength="32" placeholder="z. B. Büro" autofocus></div>
         <div class="field"><label>Sicherheit</label>
-          <seg v-model="edit.security" block :options="[{value:'wpa2',label:'WPA2'},{value:'wpa2wpa3',label:'WPA2/WPA3'},{value:'wpa3',label:'WPA3'},{value:'open',label:'Offen'}]"/>
-          <div class="hint">{{ {wpa2:'Kompatibel mit praktisch allen Geräten.', wpa2wpa3:'WPA3 für neue Geräte, WPA2 für ältere (Übergangsmodus).', wpa3:'Höchste Sicherheit – ältere Geräte können sich ggf. nicht verbinden.', open:'Ohne Passwort – nur für Gastnetze mit Isolation empfohlen.'}[edit.security] }}</div></div>
+          <seg v-model="edit.security" block :options="[{value:'wpa2',label:'WPA2'},{value:'wpa2wpa3',label:'WPA2/3'},{value:'wpa3',label:'WPA3'},{value:'open',label:'Offen'}]"/>
+          <div class="hint">{{ {wpa2:'Läuft mit fast allen Geräten.', wpa2wpa3:'WPA3 für neue, WPA2 für ältere Geräte.', wpa3:'Am sichersten, ältere Geräte bleiben außen vor.', open:'Ohne Passwort.'}[edit.security] }}</div></div>
         <div class="field" v-if="edit.security !== 'open'"><label>Passwort</label><password-input v-model="edit.passphrase" generate placeholder="8–63 Zeichen"/></div>
-        <div class="field"><label>Frequenzbänder</label><seg v-model="edit.bands" block :options="[{value:'both',label:'2,4 + 5 GHz'},{value:'2.4',label:'Nur 2,4 GHz'},{value:'5',label:'Nur 5 GHz'}]"/></div>
+        <div class="field"><label>Band</label><seg v-model="edit.bands" block :options="[{value:'both',label:'2,4 + 5 GHz'},{value:'2.4',label:'2,4 GHz'},{value:'5',label:'5 GHz'}]"/></div>
         <div class="card" style="box-shadow:none">
-          <div class="setting"><div class="s-text"><div class="s-title">VLAN</div><div class="s-desc">Datenverkehr dieses WLANs in ein eigenes VLAN taggen.</div></div>
+          <div class="setting"><div class="s-text"><div class="s-title">VLAN</div></div>
             <div class="s-ctrl"><input v-if="edit.vlanOn" class="input" type="number" min="1" max="4094" v-model.number="edit.vlan" style="width:90px" placeholder="ID"><toggle v-model="edit.vlanOn"/></div></div>
-          <div class="setting"><div class="s-text"><div class="s-title">Client-Isolation</div><div class="s-desc">Clients können sich untereinander nicht erreichen (Gastnetz).</div></div>
+          <div class="setting"><div class="s-text"><div class="s-title">Client-Isolation</div><div class="s-desc">Clients sehen sich gegenseitig nicht.</div></div>
             <div class="s-ctrl"><toggle v-model="edit.client_isolation"/></div></div>
           <div class="setting"><div class="s-text"><div class="s-title">SSID verstecken</div></div><div class="s-ctrl"><toggle v-model="edit.hidden"/></div></div>
           <div class="setting"><div class="s-text"><div class="s-title">Client-Limit pro AP</div></div>
@@ -136,14 +135,14 @@ export const WifiView = {
     </modal>
 
     <modal v-if="confirmDel" title="WLAN löschen?" @close="confirmDel = null">
-      <div>„{{ confirmDel.ssid }}“ wird von allen Access Points entfernt. Verbundene Clients werden getrennt.</div>
+      <div>„{{ confirmDel.ssid }}“ verschwindet von allen APs, Clients werden getrennt.</div>
       <template #foot><button class="btn" @click="confirmDel = null">Abbrechen</button><button class="btn danger solid" @click="remove(confirmDel)">Löschen</button></template>
     </modal>
 
     <modal v-if="qr" :title="qr.ssid" @close="qr = null">
       <div class="col" style="align-items:center;gap:12px">
         <qr-code :text="qrText(qr)" :size="220"/>
-        <div class="small muted center">Mit der Kamera scannen, um dich mit „{{ qr.ssid }}“ zu verbinden.</div>
+        <div class="small muted center">Mit der Kamera scannen und verbinden.</div>
         <div v-if="qr.passphrase" style="width:100%"><password-input :model-value="qr.passphrase" readonly/></div>
       </div>
     </modal>

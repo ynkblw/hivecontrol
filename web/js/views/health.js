@@ -23,32 +23,31 @@ export const HealthView = {
   },
   template: `
   <div>
-    <div class="grid grid-4 mb">
-      <div class="card stat"><div class="s-label">Aktive Sitzungen</div><div class="s-value">{{ ok }}<small> / {{ list.length }}</small></div><div class="s-foot">persistente SSH-Verbindungen</div></div>
-      <div class="card stat"><div class="s-label">Ø Antwortzeit</div><div class="s-value">{{ avg ?? '–' }}<small> ms</small></div><div class="s-foot">pro CLI-Befehl</div></div>
-      <div class="card stat"><div class="s-label">Fehler</div><div class="s-value">{{ errors }}</div><div class="s-foot">Timeouts & Verbindungsfehler</div></div>
-      <div class="card stat"><div class="s-label">Neuverbindungen</div><div class="s-value">{{ reconnects }}</div><div class="s-foot">seit Start des Controllers</div></div>
+    <div class="grid grid-4 tiles mb">
+      <div class="card stat"><div class="s-label">Verbunden</div><div class="s-value">{{ ok }}<small> / {{ list.length }}</small></div></div>
+      <div class="card stat"><div class="s-label">Ø Antwortzeit</div><div class="s-value">{{ avg ?? '–' }}<small> ms</small></div></div>
+      <div class="card stat"><div class="s-label">Fehler</div><div class="s-value">{{ errors }}</div></div>
+      <div class="card stat"><div class="s-label">Neuverbindungen</div><div class="s-value">{{ reconnects }}</div></div>
     </div>
     <div class="card">
-      <div class="card-head"><h3>SSH-Verbindungen</h3><span class="live"><span class="dot green"></span>Live</span></div>
       <div class="table-wrap" style="padding:6px">
-        <table class="tbl" v-if="list.length"><thead><tr><th>Access Point</th><th>Status</th><th>Antwortzeit</th><th>Verlauf</th><th>Verbunden seit</th><th>Letzte Abfrage</th><th class="num">Befehle</th><th class="num">Fehler</th><th>Hostkey</th><th></th></tr></thead>
+        <table class="tbl" v-if="list.length"><thead><tr><th>Access Point</th><th class="m-hide">Status</th><th>Antwortzeit</th><th class="m-hide">Verlauf</th><th class="m-hide">Seit</th><th class="m-hide">Abfrage</th><th class="num m-hide">Befehle</th><th class="num m-hide">Fehler</th><th class="m-hide">Hostkey</th><th></th></tr></thead>
           <tbody><tr v-for="s in list" :key="s.id">
-            <td><div class="bold">{{ s.name }}</div><div class="tiny muted mono">{{ s.username }}@{{ s.ip }}</div></td>
-            <td><span class="row" style="gap:7px"><span class="dot" :class="stateCls(s.state)"></span>{{ stateText(s.state) }}</span>
+            <td><div class="bold"><span class="dot m-only" :class="stateCls(s.state)" style="margin-right:8px"></span>{{ s.name }}</div><div class="tiny muted mono">{{ s.username }}@{{ s.ip }}</div></td>
+            <td class="m-hide"><span class="row" style="gap:7px"><span class="dot" :class="stateCls(s.state)"></span>{{ stateText(s.state) }}</span>
               <div v-if="s.error && s.state !== 'online'" class="tiny" style="color:var(--red);max-width:220px">{{ s.error }}</div></td>
-            <td><span class="badge" :class="latCls(s.latency_ms)">{{ s.latency_ms != null ? s.latency_ms + ' ms' : '–' }}</span><div class="tiny faint">Ø {{ s.avg_latency_ms ?? '–' }} ms · Poll {{ s.poll_ms ?? '–' }} ms</div></td>
-            <td style="width:130px"><spark :values="s.latencies" :height="28" :fill="false" color="var(--green)"/></td>
-            <td class="small" style="white-space:nowrap">{{ s.connected_since ? fmtAgo(s.connected_since).replace('vor ', '') : '–' }}</td>
-            <td class="small">{{ fmtAgo(s.last_poll) }}</td>
-            <td class="num">{{ s.commands }}</td><td class="num">{{ s.errors }}</td>
-            <td class="mono tiny" :title="s.host_key + ' · ' + (s.server_version || '')">{{ (s.host_key || '–').replace('SHA256:', '').slice(0, 12) }}</td>
-            <td class="right" style="white-space:nowrap"><button class="btn ghost sm icon" title="Gerät / Terminal öffnen" @click="terminal(s)"><icon name="terminal"/></button><button class="btn ghost sm icon" title="Neu verbinden" @click="reconnect(s)"><icon name="refresh"/></button></td>
+            <td><span class="badge" :class="latCls(s.latency_ms)">{{ s.latency_ms != null ? s.latency_ms + ' ms' : '–' }}</span><div class="tiny faint">Ø {{ s.avg_latency_ms ?? '–' }} ms</div></td>
+            <td class="m-hide" style="width:130px"><spark :values="s.latencies" :height="28" :fill="false" color="var(--green)"/></td>
+            <td class="small m-hide" style="white-space:nowrap">{{ s.connected_since ? fmtAgo(s.connected_since).replace('vor ', '') : '–' }}</td>
+            <td class="small m-hide">{{ fmtAgo(s.last_poll) }}</td>
+            <td class="num m-hide">{{ s.commands }}</td><td class="num m-hide">{{ s.errors }}</td>
+            <td class="mono tiny m-hide" :title="s.host_key + ' · ' + (s.server_version || '')">{{ (s.host_key || '–').replace('SHA256:', '').slice(0, 12) }}</td>
+            <td class="right" style="white-space:nowrap"><button class="btn ghost sm icon" title="Terminal" @click="terminal(s)"><icon name="terminal"/></button><button class="btn ghost sm icon" title="Neu verbinden" @click="reconnect(s)"><icon name="refresh"/></button></td>
           </tr></tbody></table>
-        <empty v-else icon="terminal" title="Keine Verbindungen" text="Sobald Access Points übernommen sind, hält der Controller zu jedem eine SSH-Sitzung offen."/>
+        <empty v-else icon="terminal" title="Keine Verbindungen"/>
       </div>
     </div>
-    <div class="small faint mt-s" v-if="others.length">+ {{ others.length }} Sitzung(en) in anderen Systemen.</div>
+    <div class="small faint mt-s" v-if="others.length">+ {{ others.length }} in anderen Systemen</div>
   </div>`,
 };
 
@@ -65,9 +64,9 @@ export const LogView = {
   template: `
   <div>
     <div class="row mb"><seg v-model="level" :options="[{value:'',label:'Alle'},{value:'info',label:'Info'},{value:'warn',label:'Warnungen'},{value:'error',label:'Fehler'}]"/></div>
-    <div class="card"><table class="tbl" v-if="list.length"><thead><tr><th style="width:150px">Zeit</th><th style="width:110px">Stufe</th><th>Ereignis</th></tr></thead>
-      <tbody><tr v-for="e in list"><td class="small muted">{{ fmtDateTime(e.ts) }}</td><td><span class="badge" :class="cls(e.level)">{{ {info:'Info',warn:'Warnung',error:'Fehler'}[e.level] }}</span></td>
-        <td class="small">{{ e.msg }} <a v-if="e.device_id" class="link tiny" @click="state.drawerDevice = e.device_id">Gerät</a></td></tr></tbody></table>
+    <div class="card"><table class="tbl" v-if="list.length"><thead><tr><th class="t-time">Zeit</th><th class="m-hide" style="width:110px">Stufe</th><th>Ereignis</th></tr></thead>
+      <tbody><tr v-for="e in list"><td class="small muted">{{ fmtDateTime(e.ts) }}</td><td class="m-hide"><span class="badge" :class="cls(e.level)">{{ {info:'Info',warn:'Warnung',error:'Fehler'}[e.level] }}</span></td>
+        <td class="small"><span class="dot m-only" :class="cls(e.level)"></span> {{ e.msg }} <a v-if="e.device_id" class="link tiny" @click="state.drawerDevice = e.device_id">Gerät</a></td></tr></tbody></table>
       <empty v-else icon="log" title="Keine Ereignisse"/></div>
   </div>`,
 };
@@ -90,12 +89,12 @@ export const SettingsView = {
           auto_apply: this.s.auto_apply, rollback_minutes: Number(this.s.rollback_minutes),
           default_credentials: this.creds.filter(c => c.username && c.password),
         });
-        toast('ok', 'Einstellungen gespeichert'); this.load();
+        toast('ok', 'Gespeichert'); this.load();
       } catch (e) { toastError(e); } finally { this.saving = false; }
     },
     async changePw() {
       const p = this.pw; p.err = '';
-      if (p.new !== p.new2) return (p.err = 'Die neuen Passwörter stimmen nicht überein');
+      if (p.new !== p.new2) return (p.err = 'Passwörter stimmen nicht überein');
       try { await post('/api/auth/password', { current: p.current, new: p.new }); toast('ok', 'Passwort geändert'); this.pw = { current: '', new: '', new2: '', err: '' }; }
       catch (e) { p.err = e.message; }
     },
@@ -103,34 +102,33 @@ export const SettingsView = {
   },
   template: `
   <div v-if="s" style="max-width:900px">
-    <div class="card mb">
-      <div class="card-head"><h3>Darstellung</h3></div>
-      <div class="setting"><div class="s-text"><div class="s-title">Erscheinungsbild</div></div>
-        <div class="s-ctrl"><seg :model-value="state.theme" @update:model-value="setTheme" :options="[{value:'auto',label:'Automatisch'},{value:'light',label:'Hell'},{value:'dark',label:'Dunkel'}]"/></div></div>
+    <div class="card mb m-hide">
+      <div class="setting"><div class="s-text"><div class="s-title">Design</div></div>
+        <div class="s-ctrl"><seg :model-value="state.theme" @update:model-value="setTheme" :options="[{value:'auto',label:'Auto'},{value:'light',label:'Hell'},{value:'dark',label:'Dunkel'}]"/></div></div>
     </div>
     <div class="card mb">
       <div class="card-head"><h3>Geräteerkennung</h3></div>
-      <div class="setting"><div class="s-text"><div class="s-title">Zu durchsuchende Netze</div><div class="s-desc">Leer = automatisch: {{ (s.auto_networks || []).join(', ') || '–' }}. Mehrere Netze mit Komma trennen (max. /20).</div></div>
-        <div class="s-ctrl"><input class="input mono" v-model="nets" placeholder="z. B. 192.168.1.0/24" style="width:260px"></div></div>
-      <div class="setting"><div class="s-text"><div class="s-title">Automatische Suche alle</div></div>
+      <div class="setting"><div class="s-text"><div class="s-title">Netze</div><div class="s-desc">Leer = automatisch{{ s.auto_networks?.length ? ' (' + s.auto_networks.join(', ') + ')' : '' }}</div></div>
+        <div class="s-ctrl wide"><input class="input mono" v-model="nets" placeholder="192.168.1.0/24"></div></div>
+      <div class="setting"><div class="s-text"><div class="s-title">Suchen alle</div></div>
         <div class="s-ctrl"><select class="input" v-model.number="s.scan_interval" style="width:150px"><option :value="60">1 Minute</option><option :value="300">5 Minuten</option><option :value="900">15 Minuten</option><option :value="3600">1 Stunde</option></select></div></div>
-      <div class="setting" style="display:block"><div class="s-title">Zugangsdaten für neue Geräte</div><div class="s-desc mb">Werden beim Erkennen und Übernehmen der Reihe nach probiert (Werkseinstellung: admin / aerohive).</div>
-        <div v-for="(c, i) in creds" class="row mb" style="gap:8px"><input class="input" v-model="c.username" placeholder="Benutzer" style="width:160px">
-          <div style="flex:1"><password-input v-model="c.password"/></div><button class="btn ghost icon" @click="creds.splice(i, 1)"><icon name="trash"/></button></div>
+      <div class="setting" style="display:block"><div class="s-title">Zugangsdaten neuer APs</div><div class="s-desc mb">Werden der Reihe nach probiert.</div>
+        <div v-for="(c, i) in creds" class="row mb cred"><input class="input" v-model="c.username" placeholder="Benutzer">
+          <div class="c-pw"><password-input v-model="c.password"/></div><button class="btn ghost icon" @click="creds.splice(i, 1)"><icon name="trash"/></button></div>
         <button class="btn sm" @click="creds.push({username: 'admin', password: ''})"><icon name="plus"/>Hinzufügen</button></div>
     </div>
     <div class="card mb">
-      <div class="card-head"><h3>Provisionierung & Überwachung</h3></div>
-      <div class="setting"><div class="s-text"><div class="s-title">Änderungen sofort anwenden</div><div class="s-desc">Wie bei UniFi: jede Änderung wird automatisch auf die betroffenen APs übertragen.</div></div>
+      <div class="card-head"><h3>Betrieb</h3></div>
+      <div class="setting"><div class="s-text"><div class="s-title">Änderungen sofort anwenden</div><div class="s-desc">Sonst überträgst du sie von Hand.</div></div>
         <div class="s-ctrl"><toggle v-model="s.auto_apply"/></div></div>
-      <div class="setting"><div class="s-text"><div class="s-title">Rollback-Zeit</div><div class="s-desc">Ist ein AP nach einer Änderung nicht mehr erreichbar, stellt er nach dieser Zeit die letzte funktionierende Konfiguration wieder her.</div></div>
+      <div class="setting"><div class="s-text"><div class="s-title">Rollback-Zeit</div><div class="s-desc">Danach stellt ein unerreichbarer AP die letzte Konfiguration wieder her.</div></div>
         <div class="s-ctrl"><select class="input" v-model.number="s.rollback_minutes" style="width:150px"><option :value="2">2 Minuten</option><option :value="3">3 Minuten</option><option :value="5">5 Minuten</option><option :value="10">10 Minuten</option></select></div></div>
-      <div class="setting"><div class="s-text"><div class="s-title">Abfrageintervall</div><div class="s-desc">Wie oft Status, Clients und Funkwerte gelesen werden.</div></div>
+      <div class="setting"><div class="s-text"><div class="s-title">Status abfragen alle</div></div>
         <div class="s-ctrl"><select class="input" v-model.number="s.poll_interval" style="width:150px"><option :value="5">5 Sekunden</option><option :value="10">10 Sekunden</option><option :value="20">20 Sekunden</option><option :value="60">60 Sekunden</option></select></div></div>
       <div class="setting"><div class="spacer"></div><button class="btn primary" :disabled="saving" @click="save"><span v-if="saving" class="spinner sm white"></span>Speichern</button></div>
     </div>
     <div class="card mb">
-      <div class="card-head"><h3>Controller-Konto</h3><span class="card-sub">{{ state.user }}</span></div>
+      <div class="card-head"><h3>Konto</h3><span class="card-sub">{{ state.user }}</span></div>
       <div class="form-grid" style="padding:14px 20px 18px">
         <div class="field full"><label>Aktuelles Passwort</label><input class="input" type="password" v-model="pw.current" autocomplete="current-password"></div>
         <div class="field"><label>Neues Passwort</label><input class="input" type="password" v-model="pw.new" autocomplete="new-password"></div>

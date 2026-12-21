@@ -3,14 +3,14 @@
 
 <p align="center"><a href="../README.md">← zurück zur Übersicht &amp; Installation</a></p>
 
-**Inhalt:** [Erste Schritte](#erste-schritte) · [Funktionen](#funktionen) · [Plattformen](#plattformen) ·
+**Inhalt:** [Erste Schritte](#erste-schritte) · [Funktionen](#funktionen) · [Speedtest](#speedtest) ·
+[Als App](#als-app-auf-dem-smartphone) · [Plattformen](#plattformen) ·
 [Konfiguration](#konfiguration) · [So wird konfiguriert](#so-wird-konfiguriert) · [Getestet](#getestet) ·
 [Entwicklung](#entwicklung) · [Grenzen](#grenzen)
 
 ## Erste Schritte
 
-1. **Einrichtungsassistent**: Ein Zeitstrahl zeigt alle Schritte: Zugang anlegen → kurz erklärt, was
-   *System* und *WLAN* sind → System und erstes WLAN → Mesh & Sicherheit → Zusammenfassung.
+1. **Einrichtungsassistent**: Konto anlegen → Standort und erstes WLAN → Verbindung der APs → fertig.
    Der Assistent speichert nur Einstellungen im Controller. **An deinen Access Points ändert sich dabei nichts.**
 2. **Access Points anschließen**: AP230 auf Werkseinstellungen erscheinen automatisch unter
    *Geräte → Neu gefunden*.
@@ -24,13 +24,32 @@
 | **Geräte** | Automatische Erkennung neuer AP230 (passiv über AMRP-Broadcasts + aktiver SSH-Scan, Standard-Login `admin/aerohive`), Übernehmen per Klick oder „Alle übernehmen“, Hinzufügen per IP (auch mit geändertem Passwort), Platzhalter ohne Hardware, Hardware tauschen, Verschieben zwischen Systemen, Neustart, Zurücksetzen auf Werkseinstellungen |
 | **WLANs** | WPA2, WPA2/WPA3-Übergang, WPA3, Offen; Bänder (2,4/5/beide), VLAN, Client-Isolation, versteckte SSID, Client-Limit, QR-Code zum Verbinden |
 | **Funk** | Kanal, Sendeleistung (je Band), 5-GHz-Kanalbreite 20/40/80 MHz, Band Steering – systemweit und pro AP überschreibbar; die Kanalliste kommt vom AP (Ländercode) |
-| **Mesh & Hive** | Backhaul *LAN + WLAN-Mesh*, *Nur LAN* oder *WLAN-Mesh dediziert*, optional zusätzlich Mesh über 2,4 GHz (systemweit oder pro AP), Mesh-Failover; Live-Topologie (Portal/Mesh-Point) mit Signal, SNR und Datenrate der Funkstrecken; Ereignis bei Uplink-Wechsel LAN ↔ Mesh |
-| **Clients** | Live-Liste (alle 3 s) mit Signal, SNR, Raten, Band/Kanal, Qualitätsverteilung, Client trennen |
+| **Netzwerk** | Live-Topologie aller APs (Portal/Mesh-Point) mit ihren Clients, Signal und Datenrate; Client-Liste mit Filter, Details und Trennen; Backhaul *LAN + Mesh*, *Nur LAN* oder *Mesh dediziert*, optional zusätzlich Mesh über 2,4 GHz (systemweit oder pro AP), Mesh-Failover; Ereignis bei Uplink-Wechsel LAN ↔ Mesh |
+| **Speedtest** | Misst das WLAN zwischen Gerät und HiveControl [fortlaufend in beide Richtungen](#speedtest) und zeigt, über welche APs die Daten laufen |
 | **Gerätekonfiguration** | Status-LEDs (Ein / Eco / Aus), ETH1-Port (Standard *Access* für Endgeräte wie Drucker; außerdem Uplink, Trunk, aus), SSH-/Admin-Passwort (pro System oder pro AP), Name → Hostname, eigene CLI-Befehle, Soll/Ist-Vergleich |
 | **Terminal** | Interaktive HiveOS-CLI direkt im Browser (xterm.js über WebSocket → SSH) |
 | **Systeme** | Mehrere Standorte; Export als YAML (mit oder ohne Passwörter) und Import – auch auf andere Hardware, mit Zuordnungsvorschlag per MAC |
 | **SSH-Verbindungen** | Persistente Sitzung je AP, Antwortzeiten, Fehler, Neuverbindungen, Hostkey-Prüfung (TOFU, Warnung bei Änderung) |
-| **Oberfläche** | Hell/Dunkel automatisch, mobil bedienbar, komplett auf Deutsch |
+| **Oberfläche** | Hell/Dunkel automatisch, [als App auf dem Smartphone](#als-app-auf-dem-smartphone), komplett auf Deutsch |
+
+## Speedtest
+
+Der Speedtest läuft komplett im Container, es fließen keine Daten ins Internet. Download und Upload werden
+gleichzeitig gemessen, bis du auf *Beenden* tippst – so siehst du beim Herumlaufen, wo das WLAN einbricht.
+
+* **Beide Richtungen teilen sich die Funkzeit.** Für den Höchstwert einer Richtung auf *Download* oder *Upload* umschalten.
+* **Gemessen wird bis zum Rechner mit HiveControl.** Hängt er selbst am WLAN oder an 100 Mbit/s, ist das die Grenze.
+* **Weg über die APs:** Bei mehreren Mesh-Stufen nennt HiveOS nur das Portal. Die APs dazwischen berechnet
+  HiveControl aus den gemessenen Funkstrecken (Weg mit der geringsten Funkzeit).
+* **Gerät nicht erkannt?** Unter Docker Desktop sieht HiveControl die Adresse des Geräts nicht. Wähle es dann einmal aus der Liste.
+
+## Als App auf dem Smartphone
+
+HiveControl im Browser öffnen, dann *Mehr → Als App installieren*:
+
+* **iPhone/iPad:** in Safari *Teilen → Zum Home-Bildschirm*. Funktioniert auch ohne HTTPS.
+* **Android:** im Browsermenü *App installieren*. Das setzt HTTPS voraus (Reverse Proxy, siehe
+  [Konfiguration](#konfiguration)); ohne HTTPS entsteht nur eine Verknüpfung mit Adressleiste.
 
 ## Plattformen
 
@@ -93,7 +112,7 @@ abgeschaltet → Uplink per 5-GHz-Mesh über einen Nachbar-AP, live in der Topol
 ```
 app/            FastAPI-Backend: SSH-Sitzungen, Parser, Konfigurationsgenerator, Provisionierung, Erkennung
 web/            Vue 3 ohne Build-Schritt (ES-Module), CSS, Logo
-tests/          Unit-Tests (Parser, Konfigurationsgenerator mit CLI-Simulator, Erkennung)
+tests/          Unit-Tests (Parser, Konfigurationsgenerator mit CLI-Simulator, Erkennung, Mesh-Wege, Speedtest)
 ```
 
 ```bash

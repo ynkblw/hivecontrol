@@ -32,7 +32,7 @@ export const SystemsView = {
           extra_cli: f.extra_cli.split('\n').map(x => x.trim()).filter(Boolean),
           defaults: { eth1: { ...f.eth1, vlan: f.eth1.vlan || null }, led: { mode: f.led } },
         });
-        toast('ok', 'System gespeichert', 'Änderungen werden auf alle Access Points übertragen.');
+        toast('ok', 'Gespeichert', 'Wird auf alle APs übertragen.');
         this.load();
       } catch (e) { toastError(e); } finally { this.saving = false; }
     },
@@ -92,8 +92,8 @@ export const SystemsView = {
   },
   template: `
   <div>
-    <div class="row mb"><div class="bold" style="font-size:15px">Alle Systeme</div><div class="spacer"></div>
-      <button class="btn" @click="imp = {yaml: '', name: '', busy: false, err: ''}"><icon name="upload"/>YAML importieren</button>
+    <div class="row mb"><div class="spacer m-hide"></div>
+      <button class="btn" @click="imp = {yaml: '', name: '', busy: false, err: ''}"><icon name="upload"/>Importieren</button>
       <button class="btn primary" @click="create = {name: '', description: '', err: ''}"><icon name="plus"/>Neues System</button></div>
     <div class="grid grid-3">
       <div v-for="s in state.sites" :key="s.id" class="card card-pad" :style="{outline: s.id === state.siteId ? '2px solid var(--accent)' : 'none'}">
@@ -109,29 +109,28 @@ export const SystemsView = {
     </div>
 
     <div class="card mt-l" v-if="form">
-      <div class="card-head"><h3>Einstellungen von „{{ site.name }}“</h3><div class="spacer"></div>
-        <button class="btn sm" @click="applyAll"><icon name="refresh"/>Alle APs neu provisionieren</button></div>
+      <div class="card-head"><h3>{{ site.name }}</h3><div class="spacer"></div>
+        <button class="btn sm" @click="applyAll"><icon name="refresh"/>Alle APs neu konfigurieren</button></div>
       <div class="setting"><div class="s-text"><div class="s-title">Name</div></div><div class="s-ctrl"><input class="input" v-model="form.name"></div></div>
       <div class="setting"><div class="s-text"><div class="s-title">Beschreibung</div></div><div class="s-ctrl"><input class="input" v-model="form.description" placeholder="optional"></div></div>
-      <div class="setting"><div class="s-text"><div class="s-title">Admin-/SSH-Passwort der Access Points</div><div class="s-desc">Benutzer „{{ site.device_username }}“. Änderungen werden per SSH auf alle APs übertragen und verifiziert.</div></div>
-        <div class="s-ctrl" style="width:300px"><password-input v-model="form.device_password" generate/></div></div>
-      <div class="setting"><div class="s-text"><div class="s-title">Status-LEDs (Standard)</div><div class="s-desc">Eco: LEDs blinken nach 24 h nur noch kurz.</div></div>
+      <div class="setting"><div class="s-text"><div class="s-title">Admin-Passwort der APs</div><div class="s-desc">Benutzer: {{ site.device_username }}</div></div>
+        <div class="s-ctrl wide"><password-input v-model="form.device_password" generate/></div></div>
+      <div class="setting"><div class="s-text"><div class="s-title">Status-LEDs</div><div class="s-desc">Eco: nach 24 Stunden nur kurzes Blinken</div></div>
         <div class="s-ctrl"><seg v-model="form.led" :options="[{value:'on',label:'Ein'},{value:'eco',label:'Eco'},{value:'off',label:'Aus'}]"/></div></div>
-      <div class="setting"><div class="s-text"><div class="s-title">ETH1-Port (Standard)</div><div class="s-desc">Pro Gerät unter Geräte → Ports überschreibbar.</div></div>
+      <div class="setting"><div class="s-text"><div class="s-title">Port ETH1</div><div class="s-desc">Pro AP änderbar</div></div>
         <div class="s-ctrl"><seg v-model="form.eth1.mode" :options="[{value:'access',label:'Access'},{value:'uplink',label:'Uplink'},{value:'trunk',label:'Trunk'},{value:'disabled',label:'Aus'}]"/></div></div>
       <div class="setting" v-if="form.eth1.mode === 'access' || form.eth1.mode === 'trunk'"><div class="s-text"><div class="s-title">{{ form.eth1.mode === 'access' ? 'Access-VLAN' : 'Natives VLAN / erlaubte VLANs' }}</div></div>
         <div class="s-ctrl"><input class="input" type="number" style="width:100px" v-model.number="form.eth1.vlan" placeholder="nativ">
           <input v-if="form.eth1.mode === 'trunk'" class="input mono" style="width:150px" v-model="form.eth1.allowed_vlans" placeholder="all"></div></div>
-      <div class="setting"><div class="s-text"><div class="s-title">Cloud-Verbindung deaktivieren</div><div class="s-desc">Verhindert, dass die APs versuchen, sich mit ExtremeCloud IQ (CAPWAP) zu verbinden.</div></div>
+      <div class="setting"><div class="s-text"><div class="s-title">Cloud-Verbindung abschalten</div><div class="s-desc">ExtremeCloud IQ</div></div>
         <div class="s-ctrl"><toggle v-model="form.disable_cloud"/></div></div>
-      <div class="setting" style="display:block"><div class="s-title">Zusätzliche CLI-Befehle für alle APs</div><div class="s-desc mb">Ein Befehl pro Zeile, z. B. <span class="mono">ntp server 192.168.1.1</span> oder <span class="mono">clock time-zone 1</span>.</div>
-        <textarea class="input" v-model="form.extra_cli"></textarea></div>
-      <div class="setting" v-if="dirty"><div class="spacer"></div><button class="btn" @click="form = pick(site)">Verwerfen</button>
-        <button class="btn primary" :disabled="saving" @click="save"><span v-if="saving" class="spinner sm white"></span>Speichern & anwenden</button></div>
+      <div class="setting" style="display:block"><div class="s-title">Eigene CLI-Befehle</div><div class="s-desc mb">Ein Befehl pro Zeile, für alle APs</div>
+        <textarea class="input" v-model="form.extra_cli" placeholder="ntp server 192.168.1.1"></textarea></div>
     </div>
+    <save-bar :show="!!dirty" :saving="saving" @save="save" @reset="form = pick(site)"/>
 
     <modal v-if="create" title="Neues System" @close="create = null">
-      <div class="small muted mb">Ein System bündelt Access Points mit gemeinsamen WLANs, Hive und Einstellungen – z. B. ein Standort.</div>
+      <div class="small muted mb">Ein Standort mit eigenen WLANs und Einstellungen.</div>
       <div class="col" style="gap:14px"><div class="field"><label>Name</label><input class="input" v-model="create.name" placeholder="z. B. Lager" autofocus></div>
         <div class="field"><label>Beschreibung</label><input class="input" v-model="create.description" placeholder="optional"></div>
         <div v-if="create.err" class="err-text">{{ create.err }}</div></div>
@@ -139,41 +138,40 @@ export const SystemsView = {
     </modal>
 
     <modal v-if="exp" :title="'„' + exp.name + '“ exportieren'" @close="exp = null">
-      <div class="small">Das System wird als YAML-Datei gespeichert: WLANs, Hive, Funk, Ports, LEDs und alle Geräteplätze mit ihren individuellen Einstellungen. Damit kannst du es später – auch auf anderer Hardware – wieder einspielen.</div>
-      <div class="col mt" style="gap:10px">
-        <div class="choice" @click="doExport(exp, true)"><div class="c-ico"><icon name="key"/></div><div><div class="c-title">Mit Passwörtern</div><div class="c-desc">Vollständige Sicherung inkl. WLAN-, Hive- und Geräte-Passwörtern. Sicher aufbewahren!</div></div></div>
-        <div class="choice" @click="doExport(exp, false)"><div class="c-ico"><icon name="shield"/></div><div><div class="c-title">Ohne Passwörter</div><div class="c-desc">Als Vorlage zum Teilen. Beim Import werden neue Passwörter erzeugt.</div></div></div>
+      <div class="col">
+        <div class="choice" @click="doExport(exp, true)"><div class="c-ico"><icon name="key"/></div><div><div class="c-title">Mit Passwörtern</div><div class="c-desc">Vollständige Sicherung. Sicher aufbewahren!</div></div></div>
+        <div class="choice" @click="doExport(exp, false)"><div class="c-ico"><icon name="shield"/></div><div><div class="c-title">Ohne Passwörter</div><div class="c-desc">Vorlage zum Teilen. Der Import erzeugt neue.</div></div></div>
       </div>
     </modal>
 
-    <modal v-if="imp" title="System aus YAML importieren" @close="imp = null" wide>
+    <modal v-if="imp" title="System importieren" @close="imp = null" wide>
       <div class="col" style="gap:12px">
         <div class="row"><label class="btn"><icon name="upload"/>Datei wählen<input type="file" accept=".yaml,.yml,text/yaml" @change="readFile" style="display:none"></label>
           <span class="small muted">oder Inhalt einfügen</span></div>
         <textarea class="input" v-model="imp.yaml" style="min-height:220px" placeholder="format: hivecontrol/system ..."></textarea>
-        <div class="field"><label>Name (optional, überschreibt den Namen aus der Datei)</label><input class="input" v-model="imp.name"></div>
+        <div class="field"><label>Neuer Name (optional)</label><input class="input" v-model="imp.name"></div>
         <div v-if="imp.err" class="err-text">{{ imp.err }}</div>
       </div>
       <template #foot><button class="btn" @click="imp = null">Abbrechen</button>
         <button class="btn primary" :disabled="!imp.yaml || imp.busy" @click="doImport"><span v-if="imp.busy" class="spinner sm white"></span>Importieren</button></template>
     </modal>
 
-    <modal v-if="impResult" title="Import abgeschlossen – Hardware zuordnen" @close="impResult = null" wide>
+    <modal v-if="impResult" title="Hardware zuordnen" @close="impResult = null" wide>
       <div v-for="w in impResult.warnings" class="banner warn mb" style="padding:8px 12px"><div class="small">{{ w }}</div></div>
-      <div class="small muted mb">System „{{ impResult.site.name }}“ wurde mit {{ impResult.devices.length }} Geräteplätzen angelegt. Ordne jetzt Access Points zu – oder später über Geräte → Hardware zuordnen.</div>
-      <table class="tbl" v-if="impResult.devices.length"><thead><tr><th>Geräteplatz</th><th>Ursprüngliche Hardware</th><th>Zuordnen zu</th></tr></thead>
+      <div class="small muted mb">„{{ impResult.site.name }}“ ist importiert. Welcher AP übernimmt welchen Platz?</div>
+      <table class="tbl" v-if="impResult.devices.length"><thead><tr><th>Geräteplatz</th><th class="m-hide">Bisher</th><th>Zuordnen zu</th></tr></thead>
         <tbody><tr v-for="d in impResult.devices"><td class="bold">{{ d.name }}</td>
-          <td class="mono small">{{ impResult.hints[d.id]?.mac || '–' }}</td>
+          <td class="mono small m-hide">{{ impResult.hints[d.id]?.mac || '–' }}</td>
           <td><select class="input" v-model="impResult.assign[d.id]"><option value="">Später</option>
             <optgroup label="Neu gefunden"><option v-for="f in state.discovered" :value="'ip:' + f.ip">{{ f.model }} · {{ f.ip }} · {{ f.mac }}</option></optgroup>
             <optgroup label="Bereits verwaltet (wird verschoben)"><option v-for="x in impResult.allDevs || []" :value="x.id">{{ x.name }} · {{ x.mac }}</option></optgroup>
           </select></td></tr></tbody></table>
       <template #foot><button class="btn" @click="impResult = null">Später</button>
-        <button class="btn primary" :disabled="impResult.busy" @click="applyAssign"><span v-if="impResult.busy" class="spinner sm white"></span>Zuordnen & konfigurieren</button></template>
+        <button class="btn primary" :disabled="impResult.busy" @click="applyAssign"><span v-if="impResult.busy" class="spinner sm white"></span>Zuordnen</button></template>
     </modal>
 
     <modal v-if="confirmDel" title="System löschen?" @close="confirmDel = null">
-      <div>„{{ confirmDel.name }}“ inklusive aller WLANs und Geräteplätze wird gelöscht. Zugeordnete Access Points werden aus dem Controller entfernt (ihre Konfiguration bleibt auf dem Gerät).</div>
+      <div>„{{ confirmDel.name }}“ wird mit allen WLANs gelöscht. Die APs behalten ihre Konfiguration, werden aber nicht mehr verwaltet.</div>
       <template #foot><button class="btn" @click="confirmDel = null">Abbrechen</button><button class="btn danger solid" @click="doDelete(confirmDel)">Löschen</button></template>
     </modal>
   </div>`,

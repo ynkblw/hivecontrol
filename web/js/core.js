@@ -73,20 +73,20 @@ export function toastError(e, title = 'Fehler') { toast('error', title, e && e.m
 const watchedJobs = new Map();
 export function watchJob(job, { quiet = false } = {}) {
   if (!job || !job.id || watchedJobs.has(job.id)) return;
-  const tid = quiet ? null : toast('job', job.title, 'Wird ausgeführt …', 0);
+  const tid = quiet ? null : toast('job', job.title, '', 0);
   watchedJobs.set(job.id, tid);
   const tick = async () => {
     try {
       const j = await get(`/api/jobs/${job.id}`);
       const t = state.toasts.find(x => x.id === tid);
-      if (t) t.msg = j.total ? `${j.done} von ${j.total} Geräten` : 'Wird ausgeführt …';
+      if (t) t.msg = j.total ? `${j.done} von ${j.total}` : '';
       if (j.status === 'running') return setTimeout(tick, 1200);
       watchedJobs.delete(job.id);
       if (tid) dismiss(tid);
       const devs = Object.values(j.devices || {});
       const bad = devs.filter(d => d.status !== 'ok');
       if (j.status === 'done') {
-        if (!quiet || devs.length) toast('ok', j.title, devs.length ? `${devs.length} Gerät(e) aktualisiert` : (j.log.at(-1)?.msg || 'Fertig'));
+        if (!quiet || devs.length) toast('ok', j.title, devs.length ? `${devs.length} ${devs.length === 1 ? 'Gerät' : 'Geräte'} aktualisiert` : (j.log.at(-1)?.msg || 'Fertig'));
       } else {
         const msg = bad.map(d => `${d.name}: ${d.message || d.status}`).join('\n') || (j.log.at(-1)?.msg || 'Fehlgeschlagen');
         toast('error', j.title, msg, 12000);
@@ -145,6 +145,7 @@ export function applyTheme() {
     ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
     : state.theme;
   document.documentElement.dataset.theme = t;
+  document.querySelector('meta[name="theme-color"]').content = t === 'dark' ? '#0b0b0d' : '#f5f5f7';
 }
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
 export function setTheme(t) { state.theme = t; localStorage.setItem('hc.theme', t); applyTheme(); }
@@ -159,11 +160,46 @@ export function parseHash() {
   const [name, qs] = h.split('?');
   const params = {};
   (qs || '').split('&').filter(Boolean).forEach(kv => { const [k, v] = kv.split('='); params[k] = decodeURIComponent(v || ''); });
+  if (name === 'mesh' || name === 'clients') return location.replace(`#/network?tab=${name}`);    // links from before 1.3
   state.route = { name: name || 'dashboard', params };
 }
 window.addEventListener('hashchange', parseHash);
 
+// ------------------------------------------------------------------ back button closes sheets
+// One extra history entry exists while any sheet is open; going back closes the topmost one.
+const sheets = [];
+let leaving = false;
+export function openSheet(close) {
+  sheets.push(close);
+  if (!leaving && !history.state?.sheet) history.pushState({ sheet: true }, '');
+  return () => {
+    const i = sheets.indexOf(close);
+    if (i >= 0) sheets.splice(i, 1);
+    // wait a moment: one sheet is often replaced by the next one
+    setTimeout(() => { if (!sheets.length && !leaving && history.state?.sheet) { leaving = true; history.back(); } }, 0);
+  };
+}
+window.addEventListener('popstate', () => {
+  if (leaving) { leaving = false; if (sheets.length) history.pushState({ sheet: true }, ''); return; }
+  if (!sheets.length || history.state?.sheet) return;
+  sheets.pop()();
+  if (sheets.length) history.pushState({ sheet: true }, '');
+});
+
+// ------------------------------------------------------------------ install as app
+export const install = reactive({
+  standalone: window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true,
+  prompt: null,
+});
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); install.prompt = Vue.markRaw(e); });
+window.addEventListener('appinstalled', () => { install.prompt = null; install.standalone = true; });
+
 // ------------------------------------------------------------------ formatting
+// the AP a radio MAC belongs to: every AP owns the 64 addresses from its base MAC on
+export function apByMac(mac) {
+  const num = m => parseInt((m || '').replace(/:/g, ''), 16);
+  return state.devices.find(d => d.mac && num(mac) - num(d.mac) >= 0 && num(mac) - num(d.mac) < 64);
+}
 export function fmtUptime(s) {
   if (s == null) return '–';
   const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
@@ -209,7 +245,6 @@ export function stateColor(s) { return (STATE_LABEL[s] || [s, ''])[1]; }
 export const SECURITY_LABEL = { wpa2: 'WPA2', wpa3: 'WPA3', wpa2wpa3: 'WPA2/WPA3', open: 'Offen' };
 export const BANDS_LABEL = { both: '2,4 + 5 GHz', '2.4': '2,4 GHz', '5': '5 GHz' };
 export const RADIO_BAND_LABEL = { '2.4': '2,4 GHz', '5': '5 GHz' };
-export const BACKHAUL_LABEL = { lan: 'Nur LAN', auto: 'LAN + Mesh', mesh: 'Mesh dediziert' };
 
 export function genPassword(n = 14) {
   const a = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
