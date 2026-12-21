@@ -132,14 +132,15 @@ def test_mesh_dedicated_no_5g_binding():
     assert not any(l.startswith("interface wifi1 ssid") for l in lines)
 
 
-def test_mesh_24ghz_is_off_by_default():
+def test_mesh_24ghz_is_on_by_default():
     site = make_site()
-    assert not site.hive.mesh_24ghz
-    assert not any(l.startswith("interface wifi0 mode") for l in generate(site, make_dev(site)))
+    assert site.hive.mesh_24ghz
+    assert "interface wifi0 mode dual" in generate(site, make_dev(site))
 
 
 def test_mesh_24ghz_switches_wifi0_to_dual_and_back():
     site = make_site()
+    site.hive.mesh_24ghz = False
     dev = make_dev(site)
     before = generate(site, dev)
     running = [mask(d) for d in before]
@@ -172,6 +173,7 @@ def test_mesh_24ghz_with_other_backhaul_modes():
 
 def test_mesh_24ghz_device_override():
     site = make_site()
+    site.hive.mesh_24ghz = False
     dual = make_dev(site, overrides=DeviceOverrides(wifi0_mode="dual"))
     assert "interface wifi0 mode dual" in generate(site, dual)
     site.hive.mesh_24ghz = True
@@ -181,6 +183,7 @@ def test_mesh_24ghz_device_override():
 
 def test_mesh_failover_off_covers_every_dual_radio():
     site = make_site()
+    site.hive.mesh_24ghz = False
     site.hive.mesh_failover = False
     ng, ac = "no radio profile hc-ng backhaul failover", "no radio profile hc-ac backhaul failover"
     lines = generate(site, make_dev(site))

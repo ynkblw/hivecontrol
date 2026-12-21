@@ -169,7 +169,7 @@ export const SetupView = {
       <template v-if="step === S.DONE">
         <div class="hero-ico ok"><icon name="check"/></div>
         <h1>Fertig</h1>
-        <p class="lead">{{ found ? found + (found === 1 ? ' Access Point' : ' Access Points') + ' gefunden. Jetzt noch übernehmen.' : 'Schließe jetzt deine Access Points an. Neue erscheinen unter „Geräte“.' }}</p>
+        <p class="lead">{{ found ? found + (found === 1 ? ' Access Point' : ' Access Points') + ' gefunden. Jetzt noch übernehmen.' : 'Schließe jetzt alle Access Points per LAN an. Sie erscheinen unter „Geräte“.' }}</p>
         <button class="btn primary lg" style="width:100%" @click="done">{{ found ? 'Zu den Geräten' : 'Zur Übersicht' }}</button>
       </template>
 

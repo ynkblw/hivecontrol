@@ -3,7 +3,7 @@
 
 <p align="center"><a href="../README.md">← zurück zur Übersicht &amp; Installation</a></p>
 
-**Inhalt:** [Erste Schritte](#erste-schritte) · [Funktionen](#funktionen) · [Speedtest](#speedtest) ·
+**Inhalt:** [Erste Schritte](#erste-schritte) · [Funktionen](#funktionen) · [Gemeinsame Kanäle](#gemeinsame-kanäle) · [Speedtest](#speedtest) ·
 [Als App](#als-app-auf-dem-smartphone) · [Plattformen](#plattformen) ·
 [Konfiguration](#konfiguration) · [So wird konfiguriert](#so-wird-konfiguriert) · [Getestet](#getestet) ·
 [Entwicklung](#entwicklung) · [Grenzen](#grenzen)
@@ -12,10 +12,12 @@
 
 1. **Einrichtungsassistent**: Konto anlegen → Standort und erstes WLAN → Verbindung der APs → fertig.
    Der Assistent speichert nur Einstellungen im Controller. **An deinen Access Points ändert sich dabei nichts.**
-2. **Access Points anschließen**: AP230 auf Werkseinstellungen erscheinen automatisch unter
+2. **Alle Access Points per LAN anschließen**: AP230 auf Werkseinstellungen erscheinen automatisch unter
    *Geräte → Neu gefunden*.
 3. **Übernehmen**: Erst jetzt überträgt HiveControl Admin-Passwort, Hive und WLANs auf den AP.
    Bei Bedarf geht das für alle gefundenen APs auf einmal.
+4. **Kabel noch dranlassen**: Kurz nach dem letzten Übernehmen stimmen die APs [gemeinsame Kanäle](#gemeinsame-kanäle)
+   ab. HiveControl meldet, wann du die Kabel abziehen kannst. Mindestens ein AP bleibt am LAN.
 
 ## Funktionen
 
@@ -24,13 +26,28 @@
 | **Geräte** | Automatische Erkennung neuer AP230 (passiv über AMRP-Broadcasts + aktiver SSH-Scan, Standard-Login `admin/aerohive`), Übernehmen per Klick oder „Alle übernehmen“, Hinzufügen per IP (auch mit geändertem Passwort), Platzhalter ohne Hardware, Hardware tauschen, Verschieben zwischen Systemen, Neustart, Zurücksetzen auf Werkseinstellungen |
 | **WLANs** | WPA2, WPA2/WPA3-Übergang, WPA3, Offen; Bänder (2,4/5/beide), VLAN, Client-Isolation, versteckte SSID, Client-Limit, QR-Code zum Verbinden |
 | **Funk** | Kanal, Sendeleistung (je Band), 5-GHz-Kanalbreite 20/40/80 MHz, Band Steering – systemweit und pro AP überschreibbar; die Kanalliste kommt vom AP (Ländercode) |
-| **Netzwerk** | Live-Topologie aller APs (Portal/Mesh-Point) mit ihren Clients, Signal und Datenrate; Client-Liste mit Filter, Details und Trennen; Backhaul *LAN + Mesh*, *Nur LAN* oder *Mesh dediziert*, optional zusätzlich Mesh über 2,4 GHz (systemweit oder pro AP), Mesh-Failover; Ereignis bei Uplink-Wechsel LAN ↔ Mesh |
+| **Netzwerk** | Live-Topologie aller APs (Portal/Mesh-Point) mit ihren Clients, Signal und Datenrate; Client-Liste mit Filter, Details und Trennen; Backhaul *LAN + Mesh*, *Nur LAN* oder *Mesh dediziert*, zusätzlich Mesh über 2,4 GHz (abschaltbar, auch pro AP), [gemeinsame Kanäle](#gemeinsame-kanäle) für alle APs, Mesh-Failover; Ereignis bei Uplink-Wechsel LAN ↔ Mesh |
 | **Speedtest** | Misst das WLAN zwischen Gerät und HiveControl [fortlaufend in beide Richtungen](#speedtest) und zeigt, über welche APs die Daten laufen |
 | **Gerätekonfiguration** | Status-LEDs (Ein / Eco / Aus), ETH1-Port (Standard *Access* für Endgeräte wie Drucker; außerdem Uplink, Trunk, aus), SSH-/Admin-Passwort (pro System oder pro AP), Name → Hostname, eigene CLI-Befehle, Soll/Ist-Vergleich |
 | **Terminal** | Interaktive HiveOS-CLI direkt im Browser (xterm.js über WebSocket → SSH) |
 | **Systeme** | Mehrere Standorte; Export als YAML (mit oder ohne Passwörter) und Import – auch auf andere Hardware, mit Zuordnungsvorschlag per MAC |
 | **SSH-Verbindungen** | Persistente Sitzung je AP, Antwortzeiten, Fehler, Neuverbindungen, Hostkey-Prüfung (TOFU, Warnung bei Änderung) |
 | **Oberfläche** | Hell/Dunkel automatisch, [als App auf dem Smartphone](#als-app-auf-dem-smartphone), komplett auf Deutsch |
+
+## Gemeinsame Kanäle
+
+Eine Mesh-Strecke braucht auf beiden Seiten denselben Kanal, mit automatischer Wahl nimmt sich aber jeder AP seinen
+eigenen. Deshalb wechseln nach der Einrichtung alle APs gleichzeitig durch die Kandidaten und messen die Auslastung:
+2,4 GHz auf 1, 6 und 11, 5 GHz auf den Kanälen ohne Radar-Wartezeit (DFS). Der Kanal, der an allen Standorten am
+ruhigsten ist, gilt dann fest für das ganze System.
+
+* **Automatisch** startet das 45 Sekunden nach dem letzten Übernehmen, wenn mindestens zwei APs neu eingerichtet
+  wurden, alle am LAN hängen und die Kanäle noch auf *Automatisch* stehen. Es dauert etwa eine Minute; WLAN-Clients
+  werden dabei kurz getrennt.
+* **Danach nie wieder von selbst.** Von Hand geht es jederzeit unter *Netzwerk → Mesh & Hive → Abstimmen*.
+* Gemessen wird dort, wo die APs beim Einrichten stehen. Kommen sie später an einen anderen Ort, können andere
+  Kanäle besser sein; änderbar unter *WLANs → Funk*.
+* Mit *Nur LAN* entfällt die Abstimmung, dort sind verschiedene Kanäle besser.
 
 ## Speedtest
 
@@ -112,7 +129,7 @@ abgeschaltet → Uplink per 5-GHz-Mesh über einen Nachbar-AP, live in der Topol
 ```
 app/            FastAPI-Backend: SSH-Sitzungen, Parser, Konfigurationsgenerator, Provisionierung, Erkennung
 web/            Vue 3 ohne Build-Schritt (ES-Module), CSS, Logo
-tests/          Unit-Tests (Parser, Konfigurationsgenerator mit CLI-Simulator, Erkennung, Mesh-Wege, Speedtest)
+tests/          Unit-Tests (Parser, Konfigurationsgenerator mit CLI-Simulator, Erkennung, Mesh-Wege, Kanalabstimmung, Speedtest)
 ```
 
 ```bash
@@ -135,6 +152,6 @@ versionierte Images.
 * Die Client-Liste basiert auf `show station`. Während der Tests waren keine Endgeräte verbunden; das
   Format ist anhand der HiveOS-Dokumentation implementiert.
 * Mesh über 2,4 GHz (`interface wifi0 mode dual`) ist noch nicht auf echter Hardware geprüft. Die beteiligten APs
-  müssen auf demselben 2,4-GHz-Kanal funken; ein fester Kanal unter *WLANs → Funk* ist dafür am zuverlässigsten.
+  müssen auf demselben 2,4-GHz-Kanal funken, dafür sorgt die Kanalabstimmung. Auch sie ist bisher nur simuliert getestet.
   Schalte es nicht ab, solange ein AP nur darüber verbunden ist – er wäre danach nur noch per Kabel erreichbar.
 * Der Eco-Modus der LEDs entspricht HiveOS `system led power-saving-mode`.

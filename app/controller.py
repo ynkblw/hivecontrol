@@ -17,6 +17,7 @@ from .models import Device, Site
 from .provision import preview, provision
 from .ssh import HiveAuthError, HiveError, HiveSession, open_session
 from .store import Store
+from .tuning import ChannelTuner
 
 log = logging.getLogger("hivecontrol")
 
@@ -274,6 +275,7 @@ class Controller:
         self._tasks: list[asyncio.Task] = []
         self._loop: asyncio.AbstractEventLoop | None = None
         self._probe_queue: set[str] = set()
+        self.tuner = ChannelTuner(self)
 
     # ------------------------------------------------------------- lifecycle
     async def start(self) -> None:
@@ -284,12 +286,15 @@ class Controller:
             if d.mac:
                 self.ensure_runtime(d.id)
         self._tasks.append(asyncio.create_task(self._discovery_loop()))
+        for s in self.store.state.sites:        # the controller was restarted during the setup
+            self.tuner.schedule(s.id)
         self.event("info", "Controller gestartet")
 
     async def stop(self) -> None:
         self.passive.stop()
         for t in self._tasks:
             t.cancel()
+        await self.tuner.stop()
         await asyncio.gather(*(rt.stop() for rt in list(self.runtimes.values())), return_exceptions=True)
 
     # ------------------------------------------------------------- events
@@ -553,6 +558,7 @@ class Controller:
         self.event("info", f"{dev.name} ({dev.model}, {ip}) übernommen in System '{site.name}'", device=dev)
         self.ensure_runtime(dev.id)
         job = self.start_apply(site_id, [dev.id], title=f"{dev.name} wird eingerichtet")
+        self.tuner.schedule(site_id)
         return dev, job
 
     async def assign_hardware(self, slot_id: str, source_device_id: str) -> tuple[Device, Job]:
@@ -575,6 +581,7 @@ class Controller:
         self.event("info", f"Hardware {slot.mac} übernimmt Konfiguration '{slot.name}'", device=slot)
         self.ensure_runtime(slot.id)
         job = self.start_apply(slot.site_id, [slot.id], title=f"{slot.name} wird konfiguriert")
+        self.tuner.schedule(slot.site_id)
         return slot, job
 
     async def _restart_device(self, dev: Device, command: str) -> None:

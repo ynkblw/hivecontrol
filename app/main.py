@@ -234,6 +234,7 @@ def _site_summary(s: Site) -> dict:
         "wifi": len(s.wifi),
         "hive": s.hive.name,
         "backhaul": s.hive.backhaul,
+        "tuning": C().tuner.state(s.id),
     }
 
 
@@ -374,6 +375,13 @@ async def apply_site(sid: str):
     _site(sid)
     job = C().start_apply(sid, None, title="Konfiguration auf alle Geräte anwenden")
     return job.public()
+
+
+@app.post("/api/sites/{sid}/tune", dependencies=AUTH)
+async def tune_site(sid: str):
+    _site(sid)
+    C().tuner.start(sid)
+    return C().tuner.state(sid)
 
 
 # ----------------------------------------------------------------- wifi
@@ -759,7 +767,7 @@ async def put_settings(body: dict):
 
 @app.get("/api/system", dependencies=AUTH)
 async def system_info():
-    return {"version": "1.3.0", "data_dir": DATA_DIR, "devices": len(C().store.state.devices),
+    return {"version": "1.4.0", "data_dir": DATA_DIR, "devices": len(C().store.state.devices),
             "passive_discovery": C().passive.available}
 
 

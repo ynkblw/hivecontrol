@@ -14,6 +14,7 @@ import { SpeedtestView } from './views/speedtest.js';
 import { SystemsView } from './views/systems.js';
 import { HealthView, LogView, SettingsView } from './views/health.js';
 import { MoreView } from './views/more.js';
+import { TuneBanner } from './views/network.js';
 
 const ROUTES = {
   dashboard: { view: 'DashboardView', title: 'Übersicht', icon: 'dashboard' },
@@ -32,7 +33,7 @@ const ADMIN = ['health', 'log', 'systems', 'settings'];
 const TABS = ['dashboard', 'devices', 'network', 'speedtest', 'more'];
 
 const Root = {
-  components: { SetupView, LoginView, DashboardView, DevicesView, DeviceDrawer, WifiView, NetworkView, SpeedtestView, SystemsView, HealthView, LogView, SettingsView, MoreView },
+  components: { SetupView, LoginView, DashboardView, DevicesView, DeviceDrawer, WifiView, NetworkView, SpeedtestView, SystemsView, HealthView, LogView, SettingsView, MoreView, TuneBanner },
   data() { return { siteMenu: false, booted: false, MAIN, ADMIN, TABS }; },
   computed: {
     route() { return ROUTES[state.route.name] || ROUTES.dashboard; },
@@ -112,7 +113,7 @@ const Root = {
     <main class="main">
       <div class="topbar"><button v-if="tab === 'more' && state.route.name !== 'more'" class="back" aria-label="Zurück" @click="navigate('more')"><icon name="chevron" size="22"/></button>
         <h1>{{ route.title }}</h1><div class="spacer"></div><span class="small muted ellipsis m-only">{{ site?.name }}</span></div>
-      <div class="content"><component :is="route.view" :key="state.route.name" @logout="logout"/></div>
+      <div class="content"><tune-banner :tuning="site?.tuning"/><component :is="route.view" :key="state.route.name" @logout="logout"/></div>
     </main>
     <nav class="tabbar">
       <button v-for="key in TABS" :key="key" :class="{on: tab === key}" @click="navigate(key)">

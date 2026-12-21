@@ -116,6 +116,7 @@ def import_site(text: str, name_override: str | None = None) -> ImportResult:
         warnings.append("Kein Geräte-Passwort in der Datei – ein neues wurde erzeugt.")
 
     hive = dict(sysd.get("hive") or {})
+    hive.setdefault("mesh_24ghz", False)        # exported before 1.2.0
     if not hive.get("password"):
         hive["password"] = gen_password(16)
         warnings.append("Kein Hive-Passwort in der Datei – ein neues wurde erzeugt.")

@@ -59,7 +59,7 @@ class HiveSettings(BaseModel):
     password: str = Field(default_factory=lambda: gen_password(16))
     backhaul: Literal["lan", "auto", "mesh"] = "auto"
     mesh_failover: bool = True
-    mesh_24ghz: bool = False              # wifi0 as additional mesh backhaul (dual mode)
+    mesh_24ghz: bool = True               # wifi0 as additional mesh backhaul (dual mode)
 
     @field_validator("name")
     @classmethod
@@ -191,6 +191,14 @@ class DeviceDefaults(BaseModel):
     eth1: PortConfig = Field(default_factory=PortConfig)
 
 
+class ChannelTuning(BaseModel):
+    """Result of the common channel measurement (see tuning.py)."""
+    at: float
+    devices: list[str]                    # the APs that took part
+    band24: Optional[int] = None
+    band5: Optional[int] = None
+
+
 class Site(BaseModel):
     id: str = Field(default_factory=lambda: new_id("s"))
     name: str
@@ -203,6 +211,7 @@ class Site(BaseModel):
     defaults: DeviceDefaults = Field(default_factory=DeviceDefaults)
     disable_cloud: bool = False
     extra_cli: list[str] = Field(default_factory=list)
+    tuned: Optional[ChannelTuning] = None
     created_at: float = Field(default_factory=time.time)
 
     @field_validator("name")
@@ -329,6 +338,9 @@ class State(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def _migrate(cls, data):
+        for site in (data.get("sites") or []) if isinstance(data, dict) else []:
+            if isinstance(site, dict) and isinstance(site.get("hive"), dict):
+                site["hive"].setdefault("mesh_24ghz", False)      # before 1.2.0: running sites stay as they are
         if isinstance(data, dict) and int(data.get("version") or 1) < 2:
             for site in data.get("sites") or []:
                 if isinstance(site, dict):

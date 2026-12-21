@@ -332,6 +332,8 @@ table.tbl { width: 100%; border-collapse: separate; border-spacing: 0; }
 .banner.warn { background: var(--orange-soft); border-color: rgba(255,149,0,.25); }
 .banner.warn .b-ico { background: var(--orange); }
 
+.banner.tune .t-main { white-space: normal; }
+
 /* wifi cards */
 .wifi-card { padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; cursor: pointer; transition: transform .12s, box-shadow .12s; }
 .wifi-card:hover { transform: translateY(-1px); box-shadow: var(--shadow-lg); }
@@ -561,7 +563,7 @@ button.l-row { cursor: pointer; } button.l-row:active { background: var(--bg-hov
   .tbl th { padding: 10px 12px; } .tbl td { padding: 13px 12px; } .tbl .t-time { width: 92px; }
   .tbl tbody tr.click:active { background: var(--bg-hover); }
   .banner { flex-wrap: wrap; padding: 13px 14px; }
-  .banner .btn { flex: 1; }
+  .banner .btn:not(.icon) { flex: 1; } .banner.tune { flex-wrap: nowrap; } .banner.tune .btn { flex: 0 0 auto; }
   .save-bar { position: fixed; left: 12px; right: 12px; bottom: calc(68px + env(safe-area-inset-bottom)); z-index: 29; margin: 0; padding: 9px; } .save-bar .btn { flex: 1; }
   .kv { grid-template-columns: 108px 1fr; }
 

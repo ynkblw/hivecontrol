@@ -1,4 +1,38 @@
-import { state, get, put, post, navigate, toast, toastError, fmtRate, signalQuality, RADIO_BAND_LABEL } from '../core.js';
+import { state, get, put, post, navigate, toast, toastError, refreshSites, fmtRate, signalQuality, RADIO_BAND_LABEL } from '../core.js';
+
+// ------------------------------------------------------------------ common channels
+async function tune() {
+  try { await post(`/api/sites/${state.siteId}/tune`); await refreshSites(); } catch (e) { toastError(e, 'Abstimmung nicht möglich'); }
+}
+
+// Tells when the cables may go. Shown on every page while a new system is being set up.
+export const TuneBanner = {
+  props: { tuning: Object },
+  data() { return { seen: Number(localStorage.getItem('hc.tuned')) || 0 }; },
+  computed: {
+    busy() { return ['waiting', 'scan', 'apply'].includes(this.tuning?.phase); },
+    show() { const t = this.tuning; return t && (this.busy || (t.at > this.seen && Date.now() / 1000 - t.at < 86400)); },
+    title() { return this.busy ? 'LAN-Kabel noch dranlassen' : this.tuning.phase === 'done' ? 'Kanäle abgestimmt' : 'Kanäle nicht abgestimmt'; },
+    text() {
+      const t = this.tuning;
+      switch (t.phase) {
+        case 'waiting': return 'Gleich suchen die APs gemeinsam die besten Kanäle.';
+        case 'scan': return `Kanäle werden gemessen${t.steps ? ` (${t.step} von ${t.steps})` : ''} …`;
+        case 'apply': return 'Kanäle werden übernommen …';
+        case 'done': return `${[t.band24 && `2,4 GHz: ${t.band24}`, t.band5 && `5 GHz: ${t.band5}`].filter(Boolean).join(' · ')}. Kabel können jetzt ab, mindestens ein AP bleibt am LAN.`;
+        default: return t.message;
+      }
+    },
+  },
+  methods: { tune, close() { this.seen = this.tuning.at; localStorage.setItem('hc.tuned', this.seen); } },
+  template: `
+  <div v-if="show" class="banner mb tune" :class="{warn: tuning.phase === 'failed'}" role="status">
+    <span v-if="busy" class="spinner"></span><div v-else class="b-ico"><icon :name="tuning.phase === 'done' ? 'check' : 'alert'"/></div>
+    <div class="t-main"><div class="bold">{{ title }}</div><div class="small muted">{{ text }}</div></div>
+    <button v-if="tuning.phase === 'failed'" class="btn" @click="tune">Erneut</button>
+    <button v-if="!busy" class="btn ghost icon" aria-label="Schließen" @click="close"><icon name="close"/></button>
+  </div>`,
+};
 
 // ------------------------------------------------------------------ topology
 const AP_W = 246, LAN_W = 96, GAP_X = 50, GAP_Y = 22, ROW = 34, ROW_GAP = 6, INDENT = 20, MAX_CLIENTS = 6;
@@ -188,7 +222,7 @@ const MeshTab = {
   watch: { 'state.siteId'() { this.load(); } },
   mounted() { this.load(); },
   methods: {
-    fmtRate,
+    fmtRate, tune,
     reset() { this.form = JSON.parse(JSON.stringify(this.site.hive)); },
     async load() {
       if (!state.siteId) return;
@@ -218,10 +252,12 @@ const MeshTab = {
           <div class="choice" :class="{on: form.backhaul==='mesh'}" @click="form.backhaul='mesh'"><div class="c-ico"><icon name="radio"/></div>
             <div><div class="c-title">Mesh dediziert</div><div class="c-desc">5 GHz nur für die Funkstrecke, Clients auf 2,4 GHz.</div></div></div>
         </div>
-        <div class="setting" v-if="form.backhaul !== 'lan'"><div class="s-text"><div class="s-title">Mesh auch über 2,4 GHz</div><div class="s-desc">Mehr Reichweite, weniger Tempo. Alle APs brauchen denselben 2,4-GHz-Kanal.</div></div>
+        <div class="setting" v-if="form.backhaul !== 'lan'"><div class="s-text"><div class="s-title">Mesh auch über 2,4 GHz</div><div class="s-desc">Zusätzliche Strecke mit mehr Reichweite.</div></div>
           <div class="s-ctrl"><toggle v-model="form.mesh_24ghz"/></div></div>
         <div class="setting" v-if="form.backhaul === 'auto' || (form.backhaul === 'mesh' && form.mesh_24ghz)"><div class="s-text"><div class="s-title">Mesh-Failover</div><div class="s-desc">Bei Kabelausfall auf Funk wechseln.</div></div>
           <div class="s-ctrl"><toggle v-model="form.mesh_failover"/></div></div>
+        <div class="setting" v-if="site.hive.backhaul !== 'lan'"><div class="s-text"><div class="s-title">Gemeinsame Kanäle</div><div class="s-desc">Misst eine Minute lang. Alle APs müssen am LAN hängen.</div></div>
+          <div class="s-ctrl"><button class="btn sm" :disabled="dirty" @click="tune">Abstimmen</button></div></div>
       </div>
       <div class="card">
         <div class="card-head"><h3>Hive</h3></div>
