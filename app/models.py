@@ -59,6 +59,7 @@ class HiveSettings(BaseModel):
     password: str = Field(default_factory=lambda: gen_password(16))
     backhaul: Literal["lan", "auto", "mesh"] = "auto"
     mesh_failover: bool = True
+    mesh_24ghz: bool = False              # wifi0 as additional mesh backhaul (dual mode)
 
     @field_validator("name")
     @classmethod
@@ -223,6 +224,7 @@ class DeviceOverrides(BaseModel):
     band5: RadioOverride = Field(default_factory=RadioOverride)
     led: Optional[LedConfig] = None
     eth1: Optional[PortConfig] = None
+    wifi0_mode: Optional[Literal["access", "dual"]] = None
     wifi1_mode: Optional[Literal["access", "dual", "backhaul"]] = None
     networks: Optional[list[str]] = None   # None = all networks of the site
     device_password: Optional[str] = None  # overrides the system-wide SSH password

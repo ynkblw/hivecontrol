@@ -1,4 +1,4 @@
-import { state, get, put, post, del, toast, toastError, watchJob, refreshDevices, refreshDiscovery, fmtUptime, fmtAgo, fmtRate, fmtDateTime, signalQuality, copyText } from '../core.js';
+import { state, get, put, post, del, toast, toastError, watchJob, refreshDevices, refreshDiscovery, fmtUptime, fmtAgo, fmtRate, fmtDateTime, signalQuality, copyText, RADIO_BAND_LABEL } from '../core.js';
 
 // ------------------------------------------------------------------ terminal
 export const TerminalPane = {
@@ -101,8 +101,11 @@ export const DeviceDrawer = {
       const m = this.st.mesh || {};
       if (m.is_portal) return { type: 'lan', text: 'LAN (Portal)', detail: this.st.ports?.eth0?.speed || '' };
       if (m.uplink_wireless) {
-        const nb = (m.hive_neighbors || []).find(n => n.mac === m.portal_mac) || (m.hive_neighbors || [])[0];
-        return { type: 'mesh', text: 'WLAN-Mesh', nb };
+        const all = m.hive_neighbors || [];
+        const nb = all.find(n => n.mac === m.portal_mac) || all[0];
+        // the other band's link to the same AP (radio MACs differ only in the last byte)
+        const nbs = nb ? [nb, ...all.filter(n => n !== nb && n.band !== nb.band && n.mac.slice(0, 14) === nb.mac.slice(0, 14))] : [];
+        return { type: 'mesh', text: 'WLAN-Mesh', nb, nbs };
       }
       return { type: 'unknown', text: 'Unbekannt' };
     },
@@ -114,7 +117,7 @@ export const DeviceDrawer = {
   mounted() { this.reset(); this.load(); this.timer = setInterval(() => this.load(true), 4000); this._k = e => { if (e.key === 'Escape' && !document.querySelector('.modal')) this.close(); }; document.addEventListener('keydown', this._k); },
   unmounted() { clearInterval(this.timer); document.removeEventListener('keydown', this._k); },
   methods: {
-    fmtUptime, fmtAgo, fmtRate, fmtDateTime, signalQuality,
+    fmtUptime, fmtAgo, fmtRate, fmtDateTime, signalQuality, bandLabel: b => RADIO_BAND_LABEL[b] || '',
     reset() { this.tab = state.drawerTab || 'overview'; state.drawerTab = null; this.d = null; this.form = null; this.cfg = null; this.creds = null; this.confirm = null; this.assign = null; },
     close() { state.drawerDevice = null; },
     async load(bg = false) {
@@ -132,6 +135,7 @@ export const DeviceDrawer = {
         band24: { ...BLANK_RADIO(), ...o.band24 }, band5: { ...BLANK_RADIO(), ...o.band5 },
         led: o.led ? o.led.mode : null,
         eth1: o.eth1 ? { ...o.eth1 } : null,
+        wifi0_mode: o.wifi0_mode || null,
         wifi1_mode: o.wifi1_mode || null,
         networks: o.networks ? [...o.networks] : null,
         device_password: o.device_password || '',
@@ -148,7 +152,7 @@ export const DeviceDrawer = {
       const ov = {};
       if (part === 'radio') {
         const clean = b => ({ enabled: b.enabled, channel: b.channel, power: b.power, width: b.width });
-        ov.band24 = clean(f.band24); ov.band5 = clean(f.band5); ov.wifi1_mode = f.wifi1_mode; ov.networks = f.networks;
+        ov.band24 = clean(f.band24); ov.band5 = clean(f.band5); ov.wifi0_mode = f.wifi0_mode; ov.wifi1_mode = f.wifi1_mode; ov.networks = f.networks;
       } else if (part === 'ports') {
         ov.eth1 = f.eth1;
       } else if (part === 'settings') {
@@ -212,6 +216,7 @@ export const DeviceDrawer = {
     sysChan(b) { const r = this.site?.radio?.[b]; return r ? (r.channel === 'auto' ? 'Auto' : 'Kanal ' + r.channel) : ''; },
     sysPower(b) { const r = this.site?.radio?.[b]; return r ? (r.power === 'auto' ? 'Auto' : r.power + ' dBm') : ''; },
     sysWidth() { return (this.site?.radio?.band5?.width || 40) + ' MHz'; },
+    sysMode24() { const h = this.site?.hive || {}; return h.mesh_24ghz && h.backhaul !== 'lan' ? 'Clients + Mesh' : 'Nur Clients'; },
     sysMode() { return { lan: 'Nur Clients', auto: 'Clients + Mesh', mesh: 'Nur Mesh' }[this.site?.hive?.backhaul || 'auto']; },
     setEth1Custom(on) { this.form.eth1 = on ? { mode: 'access', vlan: null, allowed_vlans: 'all', ...(this.site?.defaults?.eth1 || {}) } : null; },
     fmtSpeed(v) {
@@ -283,8 +288,8 @@ export const DeviceDrawer = {
                 <icon :name="uplink.type === 'mesh' ? 'mesh' : 'cable'" size="19"/></div>
               <div style="flex:1"><div class="bold">{{ uplink.text }}</div>
                 <div class="small muted" v-if="uplink.type === 'lan'">ETH0 · {{ fmtSpeed(uplink.detail) }} · Hive {{ st.mesh?.hive }}</div>
-                <div class="small muted" v-else-if="uplink.nb">über {{ uplink.nb.mac }} · Kanal {{ uplink.nb.channel }} · {{ fmtRate(uplink.nb.tx_rate) }}</div></div>
-              <template v-if="uplink.nb"><signal :rssi="uplink.nb.rssi" show-label/></template></div>
+                <div class="small muted" v-for="nb in uplink.nbs || []">über {{ nb.mac }} · {{ bandLabel(nb.band) }} Kanal {{ nb.channel }} · {{ fmtRate(nb.tx_rate) }}</div></div>
+              <div v-if="uplink.nb"><signal v-for="nb in uplink.nbs" :rssi="nb.rssi" show-label/></div></div>
           </div>
 
           <div class="section-title mt-l">Verbundene Clients ({{ clients.length }})</div>
@@ -334,6 +339,8 @@ export const DeviceDrawer = {
                 <option v-for="p in 20" :value="p">{{ p }} dBm</option></select></div>
             <div class="field" v-if="b.k === 'band5'"><label>Kanalbreite</label>
               <select class="input" v-model="form.band5.width"><option :value="null">Wie System ({{ sysWidth() }})</option><option :value="20">20 MHz</option><option :value="40">40 MHz</option><option :value="80">80 MHz</option></select></div>
+            <div class="field" v-if="b.k === 'band24'"><label>2,4-GHz-Modus</label>
+              <select class="input" v-model="form.wifi0_mode"><option :value="null">Wie System ({{ sysMode24() }})</option><option value="dual">Clients + Mesh-Backhaul</option><option value="access">Nur Clients</option></select></div>
             <div class="field" v-if="b.k === 'band5'"><label>5-GHz-Modus</label>
               <select class="input" v-model="form.wifi1_mode"><option :value="null">Wie System ({{ sysMode() }})</option><option value="dual">Clients + Mesh-Backhaul</option><option value="access">Nur Clients</option><option value="backhaul">Nur Mesh-Backhaul</option></select></div>
           </div>

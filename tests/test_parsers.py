@@ -61,6 +61,14 @@ def test_stations():
 def test_hive_neighbors():
     nb = p.parse_hive_neighbors(HIVE_NB)
     assert nb == [{**nb[0]}] and nb[0]["mac"] == "00:19:77:33:44:00" and nb[0]["rssi"] == -48 and nb[0]["hive"] == "office"
+    assert nb[0]["band"] == "5"
+
+
+def test_hive_neighbor_band_24ghz():
+    text = HIVE_NB.replace("Wifi1", "Wifi0").replace("wifi1", "wifi0")
+    assert p.parse_hive_neighbors(text)[0]["band"] == "2.4"
+    # without an interface column the channel decides
+    assert p._radio_band("", 6) == "2.4" and p._radio_band("", 36) == "5" and p._radio_band("", None) is None
 
 
 def test_amrp():

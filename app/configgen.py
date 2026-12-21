@@ -39,6 +39,7 @@ class Effective:
     band5: RadioBand
     led: LedConfig
     eth1: PortConfig
+    wifi0_mode: str               # access | dual
     wifi1_mode: str               # access | dual | backhaul
     networks: list[WifiNetwork]
 
@@ -60,6 +61,10 @@ def effective(site: Site, device: Device) -> Effective:
         mode = o.wifi1_mode
     else:
         mode = {"lan": "access", "auto": "dual", "mesh": "backhaul"}[site.hive.backhaul]
+    if o.wifi0_mode:
+        mode24 = o.wifi0_mode
+    else:
+        mode24 = "dual" if site.hive.mesh_24ghz and site.hive.backhaul != "lan" else "access"
     nets = [w for w in site.wifi if w.enabled]
     if o.networks is not None:
         allowed = set(o.networks)
@@ -69,6 +74,7 @@ def effective(site: Site, device: Device) -> Effective:
         band5=band5,
         led=o.led or site.defaults.led,
         eth1=o.eth1 or site.defaults.eth1,
+        wifi0_mode=mode24,
         wifi1_mode=mode,
         networks=nets,
     )
@@ -100,6 +106,8 @@ def generate(site: Site, device: Device, extra_lines: list[str] | None = None) -
     if steering:
         lines += [f"radio profile {RP24} band-steering enable",
                   f"radio profile {RP24} band-steering mode prefer-5g"]
+    if eff.wifi0_mode == "dual" and not site.hive.mesh_failover:
+        lines.append(f"no radio profile {RP24} backhaul failover")
     lines += [f"radio profile {RP5}", f"radio profile {RP5} phymode 11ac"]
     if eff.band5.width != 20:
         lines.append(f"radio profile {RP5} channel-width {eff.band5.width}")
@@ -167,6 +175,8 @@ def generate(site: Site, device: Device, extra_lines: list[str] | None = None) -
     elif e1.mode == "disabled":
         lines.append("interface eth1 shutdown")
 
+    if eff.wifi0_mode != "access":      # HiveOS default: wifi0 access, wifi1 dual
+        lines.append(f"interface wifi0 mode {eff.wifi0_mode}")
     lines.append(f"interface wifi0 radio profile {RP24}")
     if eff.band24.channel != "auto":
         lines.append(f"interface wifi0 radio channel {eff.band24.channel}")

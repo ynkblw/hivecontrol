@@ -72,6 +72,7 @@ def export_site(site: Site, devices: list[Device], include_secrets: bool = True)
                 "password": site.hive.password if include_secrets else None,
                 "backhaul": site.hive.backhaul,
                 "mesh_failover": site.hive.mesh_failover,
+                "mesh_24ghz": site.hive.mesh_24ghz,
             },
             "radio": site.radio.model_dump(),
             "wifi": wifi,

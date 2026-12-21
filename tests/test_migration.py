@@ -46,6 +46,19 @@ def test_store_writes_migrated_state(tmp_path):
     assert saved["sites"][0]["defaults"]["eth1"]["mode"] == "access"
 
 
+def test_mesh_24ghz_yaml_roundtrip_and_old_files():
+    st = State.model_validate(_v1_state("access"))
+    site, dev = st.sites[0], st.devices[0]
+    assert site.hive.mesh_24ghz is False         # state.json from before 1.2.0
+    site.hive.mesh_24ghz = True
+    dev.overrides.wifi0_mode = "access"
+    doc = yaml.safe_load(export_site(site, st.devices))
+    res = import_site(yaml.safe_dump(doc))
+    assert res.site.hive.mesh_24ghz is True and res.devices[0].overrides.wifi0_mode == "access"
+    del doc["system"]["hive"]["mesh_24ghz"]
+    assert import_site(yaml.safe_dump(doc)).site.hive.mesh_24ghz is False
+
+
 def test_yaml_v1_import_migrates_and_v2_roundtrip():
     st = State.model_validate(_v1_state("access"))
     site = st.sites[0]

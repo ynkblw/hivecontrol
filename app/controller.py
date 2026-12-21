@@ -838,7 +838,7 @@ class Controller:
                 links.append({"from": d.id, "to": other.id if other else None, "to_mac": nb["mac"],
                               "type": "wireless", "rssi": nb.get("rssi"), "snr": nb.get("snr"),
                               "tx_rate": nb.get("tx_rate"), "rx_rate": nb.get("rx_rate"),
-                              "channel": nb.get("channel"), "state": nb.get("state"),
+                              "band": nb.get("band"), "channel": nb.get("channel"), "state": nb.get("state"),
                               "conn_time": nb.get("conn_time")})
             for nb in mesh.get("neighbors", []):
                 if nb.get("wireless"):

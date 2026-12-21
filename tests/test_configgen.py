@@ -132,6 +132,64 @@ def test_mesh_dedicated_no_5g_binding():
     assert not any(l.startswith("interface wifi1 ssid") for l in lines)
 
 
+def test_mesh_24ghz_is_off_by_default():
+    site = make_site()
+    assert not site.hive.mesh_24ghz
+    assert not any(l.startswith("interface wifi0 mode") for l in generate(site, make_dev(site)))
+
+
+def test_mesh_24ghz_switches_wifi0_to_dual_and_back():
+    site = make_site()
+    dev = make_dev(site)
+    before = generate(site, dev)
+    running = [mask(d) for d in before]
+    secrets = {mask(d): secret_hash(d) for d in before if mask(d) != d}
+    ssid = 'interface wifi0 ssid "Office WiFi"'
+
+    site.hive.mesh_24ghz = True
+    plan = build_plan(generate(site, dev), running, secrets)
+    # only wifi0 is touched, with its SSIDs unbound around the mode change
+    assert [s.command for s in plan.steps] == [f"no {ssid}", "interface wifi0 mode dual", ssid]
+    running2 = simulate_apply(plan, running)
+    assert build_plan(generate(site, dev), running2, secrets).empty
+
+    site.hive.mesh_24ghz = False
+    plan2 = build_plan(generate(site, dev), running2, secrets)
+    assert [s.command for s in plan2.steps] == [f"no {ssid}", "no interface wifi0 mode", ssid]
+    assert sorted(simulate_apply(plan2, running2)) == sorted(running)
+
+
+def test_mesh_24ghz_with_other_backhaul_modes():
+    site = make_site()
+    site.hive.mesh_24ghz = True
+    site.hive.backhaul = "lan"
+    assert not any(l.startswith("interface wifi0 mode") for l in generate(site, make_dev(site)))
+    site.hive.backhaul = "mesh"
+    lines = generate(site, make_dev(site))
+    assert "interface wifi0 mode dual" in lines and "interface wifi1 mode backhaul" in lines
+    assert 'interface wifi0 ssid "Office WiFi"' in lines
+
+
+def test_mesh_24ghz_device_override():
+    site = make_site()
+    dual = make_dev(site, overrides=DeviceOverrides(wifi0_mode="dual"))
+    assert "interface wifi0 mode dual" in generate(site, dual)
+    site.hive.mesh_24ghz = True
+    access = make_dev(site, overrides=DeviceOverrides(wifi0_mode="access"))
+    assert not any(l.startswith("interface wifi0 mode") for l in generate(site, access))
+
+
+def test_mesh_failover_off_covers_every_dual_radio():
+    site = make_site()
+    site.hive.mesh_failover = False
+    ng, ac = "no radio profile hc-ng backhaul failover", "no radio profile hc-ac backhaul failover"
+    lines = generate(site, make_dev(site))
+    assert ac in lines and ng not in lines
+    site.hive.mesh_24ghz = True
+    lines = generate(site, make_dev(site))
+    assert ac in lines and ng in lines
+
+
 def test_overrides_and_reset():
     site = make_site()
     dev = make_dev(site, overrides=DeviceOverrides(band5=RadioOverride(channel=36, power=12), eth1=PortConfig(mode="access", vlan=30)))

@@ -352,6 +352,16 @@ def parse_stations(text: str) -> list[dict]:
     return out
 
 
+def _radio_band(ifname: str, channel: int | None) -> str | None:
+    if ifname.startswith("wifi0"):
+        return "2.4"
+    if ifname.startswith("wifi1"):
+        return "5"
+    if channel is None:
+        return None
+    return "2.4" if channel <= 14 else "5"
+
+
 def parse_hive_neighbors(text: str) -> list[dict]:
     lines = text.splitlines()
     idx = find_header(lines, "Mac Addr")
@@ -364,10 +374,13 @@ def parse_hive_neighbors(text: str) -> list[dict]:
             continue
         rssi, snr = parse_pow_snr(_get(row, "Pow(SNR)") or "")
         chan = _get(row, "Chan")
+        channel = int(chan) if chan and chan.isdigit() else None
+        ifname = (_get(row, "Ifname") or "").lower()
         out.append({
             "mac": mac,
-            "ifname": (_get(row, "Ifname") or "").lower(),
-            "channel": int(chan) if chan and chan.isdigit() else None,
+            "ifname": ifname,
+            "band": _radio_band(ifname, channel),
+            "channel": channel,
             "tx_rate": _rate(_get(row, "Tx Rate")),
             "rx_rate": _rate(_get(row, "Rx Rate")),
             "rssi": rssi,

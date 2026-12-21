@@ -24,7 +24,7 @@
 | **Geräte** | Automatische Erkennung neuer AP230 (passiv über AMRP-Broadcasts + aktiver SSH-Scan, Standard-Login `admin/aerohive`), Übernehmen per Klick oder „Alle übernehmen“, Hinzufügen per IP (auch mit geändertem Passwort), Platzhalter ohne Hardware, Hardware tauschen, Verschieben zwischen Systemen, Neustart, Zurücksetzen auf Werkseinstellungen |
 | **WLANs** | WPA2, WPA2/WPA3-Übergang, WPA3, Offen; Bänder (2,4/5/beide), VLAN, Client-Isolation, versteckte SSID, Client-Limit, QR-Code zum Verbinden |
 | **Funk** | Kanal, Sendeleistung (je Band), 5-GHz-Kanalbreite 20/40/80 MHz, Band Steering – systemweit und pro AP überschreibbar; die Kanalliste kommt vom AP (Ländercode) |
-| **Mesh & Hive** | Backhaul *LAN + WLAN-Mesh*, *Nur LAN* oder *WLAN-Mesh dediziert*, Mesh-Failover; Live-Topologie (Portal/Mesh-Point) mit Signal, SNR und Datenrate der Funkstrecken; Ereignis bei Uplink-Wechsel LAN ↔ Mesh |
+| **Mesh & Hive** | Backhaul *LAN + WLAN-Mesh*, *Nur LAN* oder *WLAN-Mesh dediziert*, optional zusätzlich Mesh über 2,4 GHz (systemweit oder pro AP), Mesh-Failover; Live-Topologie (Portal/Mesh-Point) mit Signal, SNR und Datenrate der Funkstrecken; Ereignis bei Uplink-Wechsel LAN ↔ Mesh |
 | **Clients** | Live-Liste (alle 3 s) mit Signal, SNR, Raten, Band/Kanal, Qualitätsverteilung, Client trennen |
 | **Gerätekonfiguration** | Status-LEDs (Ein / Eco / Aus), ETH1-Port (Standard *Access* für Endgeräte wie Drucker; außerdem Uplink, Trunk, aus), SSH-/Admin-Passwort (pro System oder pro AP), Name → Hostname, eigene CLI-Befehle, Soll/Ist-Vergleich |
 | **Terminal** | Interaktive HiveOS-CLI direkt im Browser (xterm.js über WebSocket → SSH) |
@@ -115,4 +115,7 @@ versionierte Images.
   40 MHz im 2,4-GHz-Band stört Nachbarnetze. DFS-Kanäle bietet die Oberfläche an, wenn der AP sie meldet.
 * Die Client-Liste basiert auf `show station`. Während der Tests waren keine Endgeräte verbunden; das
   Format ist anhand der HiveOS-Dokumentation implementiert.
+* Mesh über 2,4 GHz (`interface wifi0 mode dual`) ist noch nicht auf echter Hardware geprüft. Die beteiligten APs
+  müssen auf demselben 2,4-GHz-Kanal funken; ein fester Kanal unter *WLANs → Funk* ist dafür am zuverlässigsten.
+  Schalte es nicht ab, solange ein AP nur darüber verbunden ist – er wäre danach nur noch per Kabel erreichbar.
 * Der Eco-Modus der LEDs entspricht HiveOS `system led power-saving-mode`.

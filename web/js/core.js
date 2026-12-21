@@ -208,6 +208,7 @@ export function stateLabel(s) { return (STATE_LABEL[s] || [s, ''])[0]; }
 export function stateColor(s) { return (STATE_LABEL[s] || [s, ''])[1]; }
 export const SECURITY_LABEL = { wpa2: 'WPA2', wpa3: 'WPA3', wpa2wpa3: 'WPA2/WPA3', open: 'Offen' };
 export const BANDS_LABEL = { both: '2,4 + 5 GHz', '2.4': '2,4 GHz', '5': '5 GHz' };
+export const RADIO_BAND_LABEL = { '2.4': '2,4 GHz', '5': '5 GHz' };
 export const BACKHAUL_LABEL = { lan: 'Nur LAN', auto: 'LAN + Mesh', mesh: 'Mesh dediziert' };
 
 export function genPassword(n = 14) {
