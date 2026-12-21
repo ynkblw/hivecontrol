@@ -6,8 +6,10 @@ from types import SimpleNamespace
 import pytest
 
 from app import controller as K
+from app import provision as PV
 from app import tuning as T
-from app.models import Device, Site, State
+from app.configgen import generate, mask, has_secret, secret_hash
+from app.models import Device, Settings, Site, State
 from app.ssh import HiveConnectError
 
 CH24 = [{"channel": c, "widths": [20]} for c in range(1, 14)]
@@ -30,6 +32,9 @@ class FakeAp:
     async def run(self, cmd):
         if self.fail:
             raise HiveConnectError("weg")
+        if cmd.endswith(" channel"):
+            chans = CH24 if "wifi0" in cmd else CH5
+            return "\n".join(f"Channel {c['channel']:3}: 1  MHz 11ac {' '.join(map(str, c['widths']))}" for c in chans)
         ch = self.channel[cmd.split()[-1]]
         return f"Mode=dual; Freq(Chan)=5000Mhz({ch}); Total utilization={UTIL[self.dev][ch]}%;"
 
@@ -46,7 +51,7 @@ def ctl(tmp_path, monkeypatch):
     c.store.state.devices = [Device(id=i, site_id="s1", name=f"AP {i}", mac=f"00:19:77:00:0{n}:00", ip=i, password="x",
                                     adopted_at=time.time()) for n, i in enumerate("ab")]
     for d in c.store.state.devices:
-        c.runtimes[d.id] = SimpleNamespace(state="online", busy=None, session=None, channels={"wifi0": CH24, "wifi1": CH5},
+        c.runtimes[d.id] = SimpleNamespace(state="online", busy=None, session=None,
                                            status={"mesh": {"is_portal": True, "uplink_wireless": False}})
     c.aps, c.applied = {}, []
 
@@ -151,3 +156,60 @@ def test_failure_gives_the_aps_their_channels_back(ctl):
     assert st["phase"] == "failed" and ctl.applied == [("Kanäle zurücksetzen", "auto", "auto")]
     assert all(a.closed for a in ctl.aps.values()) and ctl.store.site("s1").tuned is None
     assert not any(ctl.device_lock(i).locked() for i in "ab")
+
+
+class CliSession:
+    """Answers "show running-config" and records everything else."""
+
+    def __init__(self, running=()):
+        self.running, self.log, self.channels = list(running), [], ""
+
+    async def run(self, cmd, **_k):
+        self.log.append(cmd)
+        if cmd == "show running-config":
+            return "\n".join(self.running)
+        return self.channels if cmd.endswith(" channel") else ""
+
+
+@pytest.mark.parametrize("dirty", [True, False])
+def test_channels_that_are_already_running_are_saved(dirty):
+    """The last candidate wins: it is still set on the AP, so nothing differs - but a reboot would lose it."""
+    site = Site(name="Test")
+    site.radio.band24.channel, site.radio.band5.channel = 11, 44
+    dev = Device(site_id=site.id, name="AP a", ip="a", password=site.device_password, config_dirty=dirty)
+    lines = generate(site, dev)
+    dev.applied_secrets = {mask(x): secret_hash(x) for x in lines if has_secret(x)}
+    s = CliSession(lines)
+    info = asyncio.run(PV.provision(site, dev, Settings(), session=s))
+    assert info.ok and info.commands == 0 and not dev.config_dirty
+    assert ("save config" in s.log) is dirty
+
+
+def test_adoption_does_not_restart_a_measurement_that_is_connecting(ctl, monkeypatch):
+    phases, connect = [], T.open_session
+
+    async def open_session(ip, *a, **k):
+        ctl.tuner.schedule("s1")                                                # another AP is adopted right now
+        phases.append(ctl.tuner.state("s1")["phase"])
+        await asyncio.sleep(0)
+        return await connect(ip, *a, **k)
+    monkeypatch.setattr(T, "open_session", open_session)
+    st = finish(ctl, lambda: ctl.tuner.schedule("s1"))
+    assert phases == ["scan", "scan"] and st["phase"] == "done"
+
+
+def test_empty_channel_list_is_read_again(ctl):
+    async def go():
+        rt = K.DeviceRuntime(ctl, "a")
+        await rt.stop()
+        rt.session = CliSession()
+        dev = ctl.store.device("a")
+        await rt.poll(dev)                                                      # the radios are just restarting
+        assert rt.channels == {"wifi0": [], "wifi1": []}
+        rt.session.channels = "Channel  36: 5180  MHz 11ac 20 40U 80"
+        await rt.poll(dev)
+        assert [c["channel"] for c in rt.channels["wifi1"]] == [36]
+        rt.session.log.clear()
+        await rt.poll(dev)
+        assert "show interface wifi1 channel" not in rt.session.log             # known now
+    asyncio.run(go())
