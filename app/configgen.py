@@ -156,8 +156,11 @@ def generate(site: Site, device: Device, extra_lines: list[str] | None = None) -
             lines.append(f"interface eth1 mode bridge-access user-profile-attribute {e1.vlan}")
         else:
             lines.append("interface eth1 mode bridge-access")
+        # Without MAC learning HiveOS forwards nothing from wired devices on a bridge port.
+        lines.append("interface eth1 mac-learning enable")
     elif e1.mode == "trunk":
         lines.append("interface eth1 mode bridge-802.1q")
+        lines.append("interface eth1 mac-learning enable")
         if e1.vlan and e1.vlan != 1:
             lines.append(f"interface eth1 native-vlan {e1.vlan}")
         lines += _allowed_vlan_lines("eth1", e1.allowed_vlans)
@@ -433,6 +436,10 @@ def build_plan(desired: list[str], running: list[str], applied_secrets: dict[str
     for kind, name in sorted(removed_objects, key=lambda o: _OBJECT_ORDER.get(o[0], 9)):
         cmd = f"no {kind} {name}"
         deletes.append(PlanStep(cmd, cmd, "delete"))
+
+    # MAC learning only exists on bridge ports: switch it off before the port
+    # mode is reset to backhaul, otherwise HiveOS rejects the command.
+    reset.sort(key=lambda st: 0 if re.match(r"^no interface eth\d mac-learning", st.command) else 1)
 
     plan.steps = unbind + reset + sets + deletes
     return plan

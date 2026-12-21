@@ -156,6 +156,7 @@ def test_eth1_default_is_access():
     assert site.defaults.eth1.mode == "access"
     lines = generate(site, make_dev(site))
     assert "interface eth1 mode bridge-access" in lines
+    assert lines.index("interface eth1 mac-learning enable") > lines.index("interface eth1 mode bridge-access")
 
 
 def test_eth1_uplink_override_resets_port():
@@ -167,6 +168,22 @@ def test_eth1_uplink_override_resets_port():
     assert not any(l.startswith("interface eth1 ") for l in desired)
     cmds = [s.command for s in build_plan(desired, running, {}).steps]
     assert "no interface eth1 mode" in cmds
+    assert cmds.index("no interface eth1 mac-learning enable") < cmds.index("no interface eth1 mode")
+
+
+def test_eth1_trunk_enables_mac_learning():
+    site = make_site()
+    dev = make_dev(site, overrides=DeviceOverrides(eth1=PortConfig(mode="trunk")))
+    assert "interface eth1 mac-learning enable" in generate(site, dev)
+
+
+def test_eth1_mac_learning_added_to_existing_access_port():
+    site = make_site()
+    desired = generate(site, make_dev(site))
+    running = [mask(d) for d in desired if "mac-learning" not in d]
+    secrets = {mask(d): secret_hash(d) for d in desired if mask(d) != d}
+    cmds = [s.command for s in build_plan(desired, running, secrets).steps]
+    assert cmds == ["interface eth1 mac-learning enable"]
 
 
 def test_hive_rename():
