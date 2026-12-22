@@ -233,9 +233,9 @@ class ChannelTuner:
                     values[key].append(w["util_total"])
                     continue
                 values[key].clear()             # (still) restarting
+                shown = P.parse_kv_detail(text).get("Freq(Chan)", "nichts")
                 problems[key] = ("meldet keine Auslastung" if w["channel"] == ch else
-                                 f"sendet auf Kanal {w['channel']} statt {ch}" if w["channel"] else
-                                 f"nach dem Wechsel auf Kanal {ch} nicht wieder gestartet")
+                                 f"meldet „{shown}“ statt Kanal {ch}")
                 if time.monotonic() >= deadline and key not in off:
                     log.warning("%s: no value for channel %s on %s:\n%s", names[key[0]], ch, key[1], text)
         return {key: v[-SAMPLES:] for key, v in values.items()}

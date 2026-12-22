@@ -139,3 +139,11 @@ def test_amrp_portal_and_mesh_point():
     assert mesh["portal_mac"] == "00:19:77:33:44:00" and mesh["portal_ip"] == "192.168.1.10"
     nb = parse_amrp_neighbors(AMRP_NB_MESH)
     assert nb and nb[0]["wireless"] and nb[0]["mac"] == "00:19:77:33:44:20"
+
+
+def test_fixed_values_are_marked_with_an_asterisk():
+    auto = p.parse_wifi_detail("Freq(Chan)=5180Mhz(36);    EIRP power=28.01dBm(19dBm + 6.00dBi + 3.01dBi);")
+    fixed = p.parse_wifi_detail("Freq(Chan)=5180Mhz(36*);    EIRP power=28.01*dBm(19dBm + 6.00dBi + 3.01dBi);")
+    assert auto == fixed and fixed["channel"] == 36 and fixed["frequency"] == 5180
+    assert fixed["eirp"] == 28.01 and fixed["tx_power"] == 19
+    assert p.parse_wifi_detail("Freq(Chan)=Down;")["channel"] is None

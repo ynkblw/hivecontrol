@@ -185,7 +185,7 @@ def parse_wifi_detail(text: str) -> dict:
     freq = d.get("Freq(Chan)", "")
     channel = None
     freq_mhz = None
-    m = re.match(r"(\d+)Mhz\((\d+)\)", freq)
+    m = re.match(r"(\d+)Mhz\((\d+)\*?\)", freq)      # "5180Mhz(36*)": the asterisk marks a fixed channel
     if m:
         freq_mhz, channel = int(m.group(1)), int(m.group(2))
     eirp = d.get("EIRP power", "")
