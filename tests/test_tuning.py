@@ -47,7 +47,7 @@ class FakeAp:
         if 0 <= self.gone[radio] < self.restart:                # starts after "delay" queries
             return "Mode=dual; Freq(Chan)=Down;"
         ch = self.channel[radio]
-        return f"Mode=dual; Freq(Chan)=5000Mhz({ch});" + (f" Total utilization={UTIL[self.dev][ch]}%;" if self.util else "")
+        return f"Mode=dual; Freq(Chan)=5000Mhz({ch}*);" + (f" Total utilization={UTIL[self.dev][ch]}%;" if self.util else "")
 
     async def close(self):
         self.closed = True
@@ -243,7 +243,7 @@ def test_unreadable_channel_lists_and_rejected_channels(ctl, monkeypatch):
 
 @pytest.mark.parametrize("attr, value, text", [
     ("rejects", (1, 6, 11, 36, 44), "AP a Kanal 44 abgelehnt (is not in the available channel list.)"),
-    ("restart", 10 ** 6, "AP a nach dem Wechsel auf Kanal 36 nicht wieder gestartet"),
+    ("restart", 10 ** 6, "AP a meldet „Down“ statt Kanal 36"),
     ("util", False, "AP b meldet keine Auslastung"),
 ])
 def test_failure_names_the_reason(ctl, monkeypatch, attr, value, text):
