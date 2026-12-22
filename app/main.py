@@ -767,7 +767,7 @@ async def put_settings(body: dict):
 
 @app.get("/api/system", dependencies=AUTH)
 async def system_info():
-    return {"version": "1.4.1", "data_dir": DATA_DIR, "devices": len(C().store.state.devices),
+    return {"version": "1.4.2", "data_dir": DATA_DIR, "devices": len(C().store.state.devices),
             "passive_discovery": C().passive.available}
 
 

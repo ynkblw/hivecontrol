@@ -20,23 +20,34 @@ UTIL = {"a": {1: 30, 6: 5, 11: 20, 36: 40, 44: 10}, "b": {1: 35, 6: 90, 11: 22, 
 
 class FakeAp:
     """Knows its current channels and answers like HiveOS."""
+    rejects, restart, delay, util, lists = (), 0, 0, True, True     # restart: queries until a radio is back
 
     def __init__(self, dev, fail=False):
         self.dev, self.channel, self.log, self.closed, self.fail = dev, {}, [], False, fail
+        self.gone = {}
 
     async def configure(self, cmd):
         self.log.append(cmd)
         _, radio, _, _, ch = cmd.split()
-        self.channel[radio] = int(ch)
+        if int(ch) in self.rejects:
+            return SimpleNamespace(ok=False, output="  is not in the available channel list.")
+        self.channel[radio], self.gone[radio] = int(ch), self.restart + self.delay
+        return SimpleNamespace(ok=True, output="")
 
     async def run(self, cmd):
         if self.fail:
             raise HiveConnectError("weg")
         if cmd.endswith(" channel"):
+            if not self.lists:
+                return "unreadable"
             chans = CH24 if "wifi0" in cmd else CH5
             return "\n".join(f"Channel {c['channel']:3}: 1  MHz 11ac {' '.join(map(str, c['widths']))}" for c in chans)
-        ch = self.channel[cmd.split()[-1]]
-        return f"Mode=dual; Freq(Chan)=5000Mhz({ch}); Total utilization={UTIL[self.dev][ch]}%;"
+        radio = cmd.split()[-1]
+        self.gone[radio] -= 1
+        if 0 <= self.gone[radio] < self.restart:                # starts after "delay" queries
+            return "Mode=dual; Freq(Chan)=Down;"
+        ch = self.channel[radio]
+        return f"Mode=dual; Freq(Chan)=5000Mhz({ch});" + (f" Total utilization={UTIL[self.dev][ch]}%;" if self.util else "")
 
     async def close(self):
         self.closed = True
@@ -44,7 +55,7 @@ class FakeAp:
 
 @pytest.fixture
 def ctl(tmp_path, monkeypatch):
-    for name in ("QUIET", "POLL", "SETTLE", "SAMPLE_GAP"):
+    for name in ("QUIET", "POLL", "SAMPLE_GAP"):
         monkeypatch.setattr(T, name, 0.0)
     c = K.Controller(tmp_path)
     c.store.state.sites = [Site(id="s1", name="Test")]
@@ -86,7 +97,7 @@ def test_candidates():
     us = CH5 + [{"channel": c, "widths": [20, 40, 80]} for c in (149, 153, 157, 161)]
     assert T.candidates("wifi1", [us], 40) == [36, 44, 149, 157]
     assert len(T.candidates("wifi1", [us], 20)) == T.MAX_CANDIDATES
-    assert T.candidates("wifi1", [], 40) == []
+    assert T.candidates("wifi0", [], 20) == [1, 6, 11] and T.candidates("wifi1", [], 40) == [36, 44, 149, 157]
 
 
 def test_quietest():
@@ -213,3 +224,38 @@ def test_empty_channel_list_is_read_again(ctl):
         await rt.poll(dev)
         assert "show interface wifi1 channel" not in rt.session.log             # known now
     asyncio.run(go())
+
+
+@pytest.mark.parametrize("delay", [0, 2])                                       # new channel is shown before the restart
+def test_waits_until_the_radios_are_back(ctl, monkeypatch, delay):
+    monkeypatch.setattr(FakeAp, "restart", 20)
+    monkeypatch.setattr(FakeAp, "delay", delay)
+    st = finish(ctl, lambda: ctl.tuner.schedule("s1"))
+    assert st["phase"] == "done" and (st["band24"], st["band5"]) == (11, 44)
+
+
+def test_unreadable_channel_lists_and_rejected_channels(ctl, monkeypatch):
+    monkeypatch.setattr(FakeAp, "lists", False)
+    monkeypatch.setattr(FakeAp, "rejects", (44, 149, 157))
+    st = finish(ctl, lambda: ctl.tuner.schedule("s1"))
+    assert st["phase"] == "done" and (st["band24"], st["band5"]) == (11, 36)
+
+
+@pytest.mark.parametrize("attr, value, text", [
+    ("rejects", (1, 6, 11, 36, 44), "AP a Kanal 44 abgelehnt (is not in the available channel list.)"),
+    ("restart", 10 ** 6, "AP a nach dem Wechsel auf Kanal 36 nicht wieder gestartet"),
+    ("util", False, "AP b meldet keine Auslastung"),
+])
+def test_failure_names_the_reason(ctl, monkeypatch, attr, value, text):
+    monkeypatch.setattr(T, "STEP_LIMIT", 0.05)
+    monkeypatch.setattr(FakeAp, attr, value)
+    st = finish(ctl, lambda: ctl.tuner.schedule("s1"))
+    assert st["phase"] == "failed" and st["message"].startswith("Keine Messwerte. 2,4 GHz: AP a ") and text in st["message"]
+    assert ctl.applied == [("Kanäle zurücksetzen", "auto", "auto")]
+
+
+def test_one_band_without_values_is_reported(ctl, monkeypatch):
+    monkeypatch.setattr(FakeAp, "rejects", (1, 6, 11))
+    st = finish(ctl, lambda: ctl.tuner.schedule("s1"))
+    assert st["phase"] == "done" and st["band5"] == 44 and "band24" not in st
+    assert any(e["level"] == "warn" and "2,4 GHz: AP a Kanal 11 abgelehnt" in e["msg"] for e in ctl.events)
