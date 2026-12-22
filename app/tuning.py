@@ -29,26 +29,29 @@ SETUP_PERIOD = 2 * 3600.0   # later on a site is in operation and is never re-tu
 QUIET = 45.0                # more APs are usually adopted right after the first one
 PATIENCE = 300.0            # how long all APs may take to be online after that
 POLL = 3.0
-SETTLE = 8.0                # after a channel change, until the utilisation is meaningful
-SAMPLES = 3
+STEP_LIMIT = 75.0           # per channel; a radio may restart for quite a while after the change
 SAMPLE_GAP = 3.0
+SETTLE = 3                  # readings in a row until the utilisation is meaningful ...
+SAMPLES = 3                 # ... and those that count
 MAX_CANDIDATES = 4
 
 RADIOS = {"wifi0": "band24", "wifi1": "band5"}
+LABELS = {"wifi0": "2,4 GHz", "wifi1": "5 GHz"}
+Radio = tuple[str, str]     # device id, interface
 
 
 # ----------------------------------------------------------------- pure helpers
 def candidates(radio: str, lists: list[list[dict]], width: int) -> list[int]:
-    """Channels that every AP supports: 1/6/11, or the 5 GHz blocks without radar (DFS) wait time."""
-    if not lists:
-        return []
-    common = set.intersection(*({c["channel"] for c in channels
-                                 if not c.get("widths") or width in c["widths"]} for channels in lists))
-    if radio == "wifi0":
-        return [c for c in (1, 6, 11) if c in common]
+    """Channels that every AP supports: 1/6/11, or the 5 GHz blocks without radar (DFS) wait time.
+
+    Without any list all of them are tried: an AP rejects a channel it does not support.
+    """
     step = width // 20
-    blocks = [c for base, last in ((36, 48), (149, 161)) for c in range(base, last + 1, 4 * step)]
-    found = [c for c in blocks if c in common]
+    found = [1, 6, 11] if radio == "wifi0" else \
+        [c for base, last in ((36, 48), (149, 161)) for c in range(base, last + 1, 4 * step)]
+    for channels in lists:
+        ok = {c["channel"] for c in channels if not c.get("widths") or width in c["widths"]}
+        found = [c for c in found if c in ok]
     return found[::-(-len(found) // MAX_CANDIDATES)] if found else []
 
 
@@ -189,8 +192,6 @@ class ChannelTuner:
         self._set(site_id, "scan", step=0, steps=0)     # from here on a new adoption must not restart it
         try:
             best = await self._scan(site, devs)
-            if not best:
-                raise HiveError("Keine Messwerte von den APs")
             site = self.ctl.store.site(site_id)         # may have been edited meanwhile
             if site is None:
                 return
@@ -217,8 +218,33 @@ class ChannelTuner:
         text = " · ".join(f"{label} Kanal {best[b]}" for b, label in (("band24", "2,4 GHz"), ("band5", "5 GHz")) if b in best)
         self.ctl.event("info", f"Kanäle abgestimmt: {text}", site_id=site_id)
 
+    @staticmethod
+    async def _measure(sessions: dict[str, HiveSession], channels: dict[Radio, int], off: set[Radio],
+                       names: dict[str, str], problems: dict[Radio, str]) -> dict[Radio, list[float]]:
+        """Read the utilisation until every radio had enough values in a row on its new channel."""
+        values: dict[Radio, list[float]] = {key: [] for key in channels}
+        deadline = time.monotonic() + STEP_LIMIT
+        while time.monotonic() < deadline and any(len(v) < SETTLE + SAMPLES for k, v in values.items() if k not in off):
+            await asyncio.sleep(SAMPLE_GAP)
+            texts = await asyncio.gather(*(sessions[did].run(f"show interface {r}") for did, r in values))
+            for key, text in zip(values, texts):
+                w, ch = P.parse_wifi_detail(text), channels[key]
+                if w["channel"] == ch and w["util_total"] is not None:
+                    values[key].append(w["util_total"])
+                    continue
+                values[key].clear()             # (still) restarting
+                problems[key] = ("meldet keine Auslastung" if w["channel"] == ch else
+                                 f"sendet auf Kanal {w['channel']} statt {ch}" if w["channel"] else
+                                 f"nach dem Wechsel auf Kanal {ch} nicht wieder gestartet")
+                if time.monotonic() >= deadline and key not in off:
+                    log.warning("%s: no value for channel %s on %s:\n%s", names[key[0]], ch, key[1], text)
+        return {key: v[-SAMPLES:] for key, v in values.items()}
+
     async def _scan(self, site: Site, devs: list[Device]) -> dict[str, int]:
         """Measure all candidates on all APs at once -> best channel per band."""
+        names = {d.id: d.name for d in devs}
+        problems: dict[Radio, str] = {}         # why there is no value
+        off: set[Radio] = set()                 # radios without any value: wait for them only once
         plan: dict[str, list[int]] = {}
         measured: dict[str, dict[int, dict[str, float]]] = {r: {} for r in self.radios(site)}
         locks = [self.ctl.device_lock(d.id) for d in sorted(devs, key=lambda d: d.id)]
@@ -244,22 +270,20 @@ class ChannelTuner:
             for i in range(steps):
                 self._set(site.id, "scan", step=i + 1, steps=steps)
                 now = {r: ch[i] for r, ch in plan.items() if i < len(ch)}
-                await asyncio.gather(*(s.configure(f"interface {r} radio channel {ch}")
-                                       for s in sessions.values() for r, ch in now.items()))
-                await asyncio.sleep(SETTLE)
-                samples: dict[tuple[str, str], list[float]] = {}
-                for n in range(SAMPLES):
-                    if n:
-                        await asyncio.sleep(SAMPLE_GAP)
-                    keys = [(did, r) for did in sessions for r in now]
-                    texts = await asyncio.gather(*(sessions[did].run(f"show interface {r}") for did, r in keys))
-                    for key, text in zip(keys, texts):
-                        w = P.parse_wifi_detail(text)
-                        # a radio without any network is off and has nothing to say
-                        if w["channel"] == now[key[1]] and w["util_total"] is not None:
-                            samples.setdefault(key, []).append(w["util_total"])
-                for (did, r), values in samples.items():
-                    measured[r].setdefault(now[r], {})[did] = sum(values) / len(values)
+                keys = [(did, r) for did in sessions for r in now]
+                results = await asyncio.gather(*(sessions[did].configure(f"interface {r} radio channel {now[r]}")
+                                                 for did, r in keys))
+                rejected = {key: res.output.strip() for key, res in zip(keys, results) if not res.ok}
+                for (did, r), output in rejected.items():
+                    problems[did, r] = f"Kanal {now[r]} abgelehnt ({output})"
+                    log.warning("%s rejects channel %s on %s: %s", names[did], now[r], r, output)
+                keys = [k for k in keys if k not in rejected]
+                values = await self._measure(sessions, {k: now[k[1]] for k in keys}, off, names, problems)
+                for (did, r), v in values.items():
+                    if v:
+                        measured[r].setdefault(now[r], {})[did] = sum(v) / len(v)
+                    else:
+                        off.add((did, r))
         finally:
             await asyncio.gather(*(s.close() for s in sessions.values()), return_exceptions=True)
             for d in devs:
@@ -269,5 +293,13 @@ class ChannelTuner:
             for lock in locks:
                 lock.release()
         log.info("channel utilisation in %s: %s", site.name, measured)
-        best = {RADIOS[r]: quietest(m) for r, m in measured.items()}
-        return {band: ch for band, ch in best.items() if ch is not None}
+        best = {r: quietest(m) for r, m in measured.items()}
+        failed = []
+        for r in (r for r, ch in best.items() if ch is None):
+            why = [f"{names[did]} {text}" for (did, radio), text in problems.items() if radio == r]
+            failed.append(f"{LABELS[r]}: {', '.join(why) or 'kein gemeinsamer Kanal'}")
+        if len(failed) == len(best):
+            raise HiveError(f"Keine Messwerte. {'; '.join(failed)}")
+        for text in failed:
+            self.ctl.event("warn", f"Kanäle nicht abgestimmt: {text}", site_id=site.id)
+        return {RADIOS[r]: ch for r, ch in best.items() if ch is not None}

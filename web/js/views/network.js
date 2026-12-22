@@ -256,7 +256,7 @@ const MeshTab = {
           <div class="s-ctrl"><toggle v-model="form.mesh_24ghz"/></div></div>
         <div class="setting" v-if="form.backhaul === 'auto' || (form.backhaul === 'mesh' && form.mesh_24ghz)"><div class="s-text"><div class="s-title">Mesh-Failover</div><div class="s-desc">Bei Kabelausfall auf Funk wechseln.</div></div>
           <div class="s-ctrl"><toggle v-model="form.mesh_failover"/></div></div>
-        <div class="setting" v-if="site.hive.backhaul !== 'lan'"><div class="s-text"><div class="s-title">Gemeinsame Kanäle</div><div class="s-desc">Misst eine Minute lang. Alle APs müssen am LAN hängen.</div></div>
+        <div class="setting" v-if="site.hive.backhaul !== 'lan'"><div class="s-text"><div class="s-title">Gemeinsame Kanäle</div><div class="s-desc">Misst ein bis drei Minuten lang. Alle APs müssen am LAN hängen.</div></div>
           <div class="s-ctrl"><button class="btn sm" :disabled="dirty" @click="tune">Abstimmen</button></div></div>
       </div>
       <div class="card">

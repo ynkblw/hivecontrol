@@ -42,8 +42,8 @@ eigenen. Deshalb wechseln nach der Einrichtung alle APs gleichzeitig durch die K
 ruhigsten ist, gilt dann fest für das ganze System.
 
 * **Automatisch** startet das 45 Sekunden nach dem letzten Übernehmen, wenn mindestens zwei APs neu eingerichtet
-  wurden, alle am LAN hängen und die Kanäle noch auf *Automatisch* stehen. Es dauert etwa eine Minute; WLAN-Clients
-  werden dabei kurz getrennt.
+  wurden, alle am LAN hängen und die Kanäle noch auf *Automatisch* stehen. Es dauert ein bis drei
+  Minuten; WLAN-Clients werden dabei kurz getrennt.
 * **Danach nie wieder von selbst.** Von Hand geht es jederzeit unter *Netzwerk → Mesh & Hive → Abstimmen*.
 * Gemessen wird dort, wo die APs beim Einrichten stehen. Kommen sie später an einen anderen Ort, können andere
   Kanäle besser sein; änderbar unter *WLANs → Funk*.
